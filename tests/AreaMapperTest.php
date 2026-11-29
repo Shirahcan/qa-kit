@@ -48,6 +48,12 @@ class AreaMapperTest extends RegisterTestCase
         $this->assertSame('suite:general', QaUnit::where('key', 'route:POST api/v1/partner/x')->value('suite_key'), 'position order: the earlier rule wins');
         $this->assertSame(1, (new QaUnit(['key' => 'suite:lmia', 'level' => 'suite']))->atomics()->count());
 
+        // A fallback rule with {1} gives each route family its own feature.
+        QaAreaRule::query()->where('pattern', 'api/v1/')->update(['pattern' => 'api/v1/partner/', 'feature_key' => 'feature:partner.{1}', 'feature_title' => 'Partner: {1}', 'position' => 5]);
+        app(AreaMapper::class)->map();
+        $this->assertSame('feature:partner.x', QaUnit::where('key', 'route:POST api/v1/partner/x')->value('feature_key'));
+        $this->assertSame('Partner: x', QaUnit::where('key', 'feature:partner.x')->value('title'));
+
         QaAreaRule::query()->delete();
         $this->assertSame(['mapped' => 0, 'unsorted' => 2], app(AreaMapper::class)->map());
         $this->assertSame(AreaMapper::UNSORTED, QaUnit::where('key', 'route:POST api/v1/partner/x')->value('suite_key'));

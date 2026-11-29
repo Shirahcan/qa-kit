@@ -30,7 +30,7 @@ class AreaMapper
                 foreach ($units as $unit) {
                     $rule = $rules->first(fn (QaAreaRule $r) => $this->matches($r, $unit));
                     [$suite, $suiteTitle, $feature, $featureTitle] = $rule
-                        ? [$rule->suite_key, $rule->suite_title, $rule->feature_key, $rule->feature_title]
+                        ? [$rule->suite_key, $rule->suite_title, ...$this->feature($rule, $unit)]
                         : [self::UNSORTED, 'Not yet sorted', 'feature:unsorted.'.$unit->source, 'Not yet sorted: '.$unit->source];
                     $rule ? $mapped++ : $unsorted++;
                     $this->node($suite, QaUnit::LEVEL_SUITE, null, $suiteTitle, $suite, null);
@@ -51,6 +51,32 @@ class AreaMapper
         });
 
         return ['mapped' => $mapped, 'unsorted' => $unsorted];
+    }
+
+    /**
+     * The feature a rule gives a unit. A feature key or title containing `{1}` takes the first real path segment after
+     * the rule's prefix (a `{param}` segment is skipped), so one fallback rule per role still yields meaningful features:
+     * `api/v1/consultant/` + `feature:consultant.{1}` puts `api/v1/consultant/cases/{id}/notes` in `feature:consultant.cases`.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function feature(QaAreaRule $rule, QaUnit $unit): array
+    {
+        if (! str_contains($rule->feature_key, '{1}') && ! str_contains($rule->feature_title, '{1}')) {
+            return [$rule->feature_key, $rule->feature_title];
+        }
+        $detail = (array) $unit->detail;
+        $path = (string) ($detail['uri'] ?? $detail['route'] ?? '');
+        $rest = str_starts_with($path, $rule->pattern) ? substr($path, strlen($rule->pattern)) : '';
+        $segment = 'other';
+        foreach (explode('/', trim($rest, '/')) as $part) {
+            if ($part !== '' && ! str_starts_with($part, '{') && ! str_starts_with($part, '[')) {
+                $segment = $part;
+                break;
+            }
+        }
+
+        return [str_replace('{1}', $segment, $rule->feature_key), str_replace('{1}', str_replace(['-', '_'], ' ', $segment), $rule->feature_title)];
     }
 
     private function matches(QaAreaRule $rule, QaUnit $unit): bool
