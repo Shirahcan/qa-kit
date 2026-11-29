@@ -54,8 +54,26 @@ class AreaMapperTest extends RegisterTestCase
         $this->assertSame('feature:partner.x', QaUnit::where('key', 'route:POST api/v1/partner/x')->value('feature_key'));
         $this->assertSame('Partner: x', QaUnit::where('key', 'feature:partner.x')->value('title'));
 
+        // A source rule groups path-less units by the hint each one carries.
+        (new UnitTreeWriter)->write(new class implements UnitExtractor
+        {
+            public function source(): string
+            {
+                return 'emails';
+            }
+
+            public function extract(): iterable
+            {
+                yield ExtractedUnit::unit('email:receipt', 'email', 'Receipt', ['feature_hint' => 'Payments and receipts']);
+            }
+        });
+        QaAreaRule::create(['match_type' => 'source', 'pattern' => 'emails', 'suite_key' => 'suite:emails', 'suite_title' => 'Emails', 'feature_key' => 'feature:emails.{1}', 'feature_title' => 'Emails: {1}', 'position' => 1]);
+        app(AreaMapper::class)->map();
+        $this->assertSame('feature:emails.payments-and-receipts', QaUnit::where('key', 'email:receipt')->value('feature_key'));
+        $this->assertSame('Emails: Payments and receipts', QaUnit::where('key', 'feature:emails.payments-and-receipts')->value('title'));
+
         QaAreaRule::query()->delete();
-        $this->assertSame(['mapped' => 0, 'unsorted' => 2], app(AreaMapper::class)->map());
+        $this->assertSame(['mapped' => 0, 'unsorted' => 3], app(AreaMapper::class)->map());
         $this->assertSame(AreaMapper::UNSORTED, QaUnit::where('key', 'route:POST api/v1/partner/x')->value('suite_key'));
         $this->assertNotNull(QaUnit::where('key', 'suite:lmia')->value('retired_at'), 'an empty suite retires');
     }

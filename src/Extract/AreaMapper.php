@@ -66,6 +66,13 @@ class AreaMapper
             return [$rule->feature_key, $rule->feature_title];
         }
         $detail = (array) $unit->detail;
+        if ($rule->match_type === QaAreaRule::MATCH_SOURCE) {
+            // A unit with no path names its own grouping (an email's category, a gate's group) as `feature_hint`.
+            $hint = trim((string) ($detail['feature_hint'] ?? '')) ?: 'other';
+            $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $hint), '-')) ?: 'other';
+
+            return [str_replace('{1}', $slug, $rule->feature_key), str_replace('{1}', $hint, $rule->feature_title)];
+        }
         $path = (string) ($detail['uri'] ?? $detail['route'] ?? '');
         $rest = str_starts_with($path, $rule->pattern) ? substr($path, strlen($rule->pattern)) : '';
         $segment = 'other';
