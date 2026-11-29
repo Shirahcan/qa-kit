@@ -40,7 +40,7 @@ class StatusExtractor implements UnitExtractor
 
             foreach (array_values(array_unique($values)) as $value) {
                 $key = "status:{$short}:{$value}";
-                yield ExtractedUnit::unit($key, 'status', "{$short} {$value}", ['model' => $class, 'value' => $value]);
+                yield ExtractedUnit::unit($key, 'status', "{$short} {$value}", ['model' => $class, 'value' => $value, 'feature_hint' => $short]);
                 foreach ((array) ($transitions[$value] ?? []) as $to) {
                     yield ExtractedUnit::atomic($key, "to:{$to}", 'transition', "{$value} -> {$to}");
                 }

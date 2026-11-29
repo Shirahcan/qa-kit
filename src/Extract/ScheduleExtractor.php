@@ -28,7 +28,7 @@ class ScheduleExtractor implements UnitExtractor
             }
             $seen[$name] = true;
             $key = "schedule:{$name}";
-            yield ExtractedUnit::unit($key, 'schedule', $name, ['expression' => $event->expression]);
+            yield ExtractedUnit::unit($key, 'schedule', $name, ['expression' => $event->expression, 'feature_hint' => str_contains($name, ':') ? strstr($name, ':', true) : 'other']);
             yield ExtractedUnit::atomic($key, 'runs', 'schedule', "{$name} runs and finishes");
             if (in_array($name, $this->sends, true)) {
                 yield ExtractedUnit::atomic($key, 'sends', 'schedule', "{$name} sends what it detected to the right people");
