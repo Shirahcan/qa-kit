@@ -8,6 +8,8 @@ return [
     'routes' => [
         'groups' => [],
         'shared_prefixes' => [],
+        // Middleware (by name, before any `:`) that can refuse a request with 403.
+        'refusal_middleware' => ['role', 'permission', 'admin'],
     ],
 
     // Where the frontend build publishes its page manifest (read over HTTP at extract time, never from disk).

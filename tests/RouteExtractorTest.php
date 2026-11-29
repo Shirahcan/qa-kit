@@ -1,0 +1,76 @@
+<?php
+
+namespace Shirahcan\QaKit\Tests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Routing\Controller;
+use Shirahcan\QaKit\Extract\RouteCatalog;
+use Shirahcan\QaKit\Extract\RouteExtractor;
+
+class RouteExtractorTest extends RegisterTestCase
+{
+    protected function defineEnvironment($app): void
+    {
+        parent::defineEnvironment($app);
+        $app['config']->set('qa-kit.routes.groups', ['client' => 'api/v1/client/', 'consultant' => 'api/v1/consultant/']);
+        $app['config']->set('qa-kit.routes.shared_prefixes', ['api/v1/cases/']);
+    }
+
+    protected function defineRoutes($router): void
+    {
+        $router->post('api/v1/client/cases/{caseId}/notes', [FakeNotesController::class, 'store'])->middleware(['auth', 'role:client']);
+        $router->post('api/v1/cases/{caseId}/messages', [FakeNotesController::class, 'message'])->middleware(['auth']);
+        $router->get('api/v1/client/cases', [FakeNotesController::class, 'message']);
+        $router->post('api/v1/admin/x', [FakeNotesController::class, 'message']);
+    }
+
+    public function test_each_write_route_yields_its_unit_fields_refusals_and_roles(): void
+    {
+        $units = iterator_to_array((function () {
+            foreach (app(RouteExtractor::class)->extract() as $u) {
+                yield $u->key => $u;
+            }
+        })());
+        $note = 'route:POST api/v1/client/cases/{caseId}/notes';
+
+        $this->assertSame([
+            $note,
+            $note.'#field:body',
+            $note.'#field:pinned',
+            $note.'#refuse:422',
+            $note.'#refuse:404',
+            $note.'#refuse:403',
+            $note.'#role:client:allowed',
+            $note.'#role:consultant:denied',
+            'route:POST api/v1/cases/{caseId}/messages',
+            'route:POST api/v1/cases/{caseId}/messages#refuse:422',
+            'route:POST api/v1/cases/{caseId}/messages#refuse:404',
+        ], array_keys($units), 'no GET, no admin route; an open shared route has nothing to deny');
+        $this->assertSame('required|string|max:5000', $units[$note.'#field:body']->detail['rules']);
+        $this->assertSame('Add a note to a case.', $units[$note]->title, 'the summary is the controller docblock');
+    }
+
+    public function test_match_finds_a_route_from_its_concrete_path(): void
+    {
+        $catalog = app(RouteCatalog::class);
+        $this->assertSame('api/v1/client/cases/{caseId}/notes', $catalog->match('post', '/api/v1/client/cases/abc_1/notes')['uri']);
+        $this->assertNull($catalog->match('POST', 'api/v1/admin/x'));
+        $this->assertSame(['client', 'consultant'], $catalog->roles());
+    }
+}
+
+class FakeNoteRequest extends FormRequest
+{
+    public function rules(): array
+    {
+        return ['body' => 'required|string|max:5000', 'pinned' => ['nullable', 'boolean']];
+    }
+}
+
+class FakeNotesController extends Controller
+{
+    /** Add a note to a case. */
+    public function store(FakeNoteRequest $request, string $caseId) {}
+
+    public function message(string $caseId = '') {}
+}

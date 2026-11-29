@@ -1,0 +1,93 @@
+<?php
+
+namespace Shirahcan\QaKit\Extract;
+
+use Illuminate\Support\Facades\DB;
+use Shirahcan\QaKit\Models\QaCoverage;
+use Shirahcan\QaKit\Models\QaScenario;
+use Shirahcan\QaKit\Models\QaUnit;
+
+/**
+ * Writes what the extractors read into `qa_units`, per source:
+ * - a new key is added; a known key whose fingerprint changed is updated and its coverage marked STALE (the code moved
+ *   since it last passed);
+ * - a key this source no longer yields is retired, and the scenarios that cover it are flagged for review;
+ * - a retired key that comes back is restored.
+ * Suite and feature are left to {@see AreaMapper}.
+ */
+class UnitTreeWriter
+{
+    public function write(UnitExtractor ...$extractors): WriteReport
+    {
+        $report = new WriteReport;
+        foreach ($extractors as $extractor) {
+            $this->writeSource($extractor, $report);
+        }
+
+        return $report;
+    }
+
+    private function writeSource(UnitExtractor $extractor, WriteReport $report): void
+    {
+        $source = $extractor->source();
+        $seen = [];
+        // Read everything FIRST: an extractor that throws part way must not retire what it never got to.
+        $units = [];
+        foreach ($extractor->extract() as $u) {
+            $units[$u->key] = $u;
+        }
+        $known = QaUnit::query()->where('source', $source)->get()->keyBy('key');
+
+        DB::transaction(function () use ($units, $known, $source, $report, &$seen) {
+            foreach ($units as $key => $u) {
+                $seen[$key] = true;
+                $fingerprint = $u->fingerprint();
+                $row = $known->get($key) ?? QaUnit::query()->where('key', $key)->first();
+                $attrs = [
+                    'parent_key' => $u->parentKey, 'level' => $u->level, 'kind' => $u->kind, 'source' => $source,
+                    'title' => mb_substr($u->title, 0, 300), 'detail' => $u->detail, 'fingerprint' => $fingerprint,
+                    'excluded_reason' => $u->excludedReason,
+                ];
+                if ($row === null) {
+                    QaUnit::create($attrs + ['key' => $key]);
+                    $report->count($source, 'added');
+
+                    continue;
+                }
+                $restored = $row->retired_at !== null;
+                $changed = $row->fingerprint !== $fingerprint;
+                $row->fill($attrs + ['retired_at' => null])->save();
+                if ($changed) {
+                    $this->markStale($key);
+                }
+                $report->count($source, $restored ? 'restored' : ($changed ? 'changed' : 'unchanged'));
+            }
+
+            $gone = $known->filter(fn (QaUnit $row) => ! isset($seen[$row->key]) && $row->retired_at === null);
+            foreach ($gone as $row) {
+                $row->forceFill(['retired_at' => now()])->save();
+                $report->count($source, 'retired');
+            }
+            $this->flagScenarios($gone->pluck('key')->all());
+        });
+    }
+
+    private function markStale(string $key): void
+    {
+        // The unit itself and its atomics (by parent link, never LIKE: `_` and `%` occur in route keys).
+        $atomics = QaUnit::query()->where('parent_key', $key)->pluck('key')->all();
+        QaCoverage::query()->whereIn('unit_key', array_merge([$key], $atomics))->update(['stale' => true]);
+    }
+
+    /** @param  list<string>  $keys */
+    private function flagScenarios(array $keys): void
+    {
+        foreach (array_chunk($keys, 500) as $chunk) {
+            $versionIds = DB::table('qa_scenario_units')->whereIn('unit_key', $chunk)->pluck('scenario_version_id');
+            if ($versionIds->isEmpty()) {
+                continue;
+            }
+            QaScenario::query()->whereIn('current_version_id', $versionIds)->update(['needs_review' => true]);
+        }
+    }
+}

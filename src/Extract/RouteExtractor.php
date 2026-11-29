@@ -1,0 +1,47 @@
+<?php
+
+namespace Shirahcan\QaKit\Extract;
+
+/**
+ * Every write action in the {@see RouteCatalog} as a unit, with its atomic units:
+ * - `#field:{name}`: each FormRequest field rule (the rules in detail);
+ * - `#refuse:422`, `#refuse:404`, and `#refuse:403` when a middleware can refuse;
+ * - `#role:{role}:allowed` for the roles it serves, `#role:{role}:denied` for every other configured role (only where a
+ *   middleware can actually refuse; a route open to every role has nothing to deny).
+ */
+class RouteExtractor implements UnitExtractor
+{
+    public function __construct(private RouteCatalog $catalog) {}
+
+    public function source(): string
+    {
+        return 'routes';
+    }
+
+    public function extract(): iterable
+    {
+        $roles = $this->catalog->roles();
+        foreach ($this->catalog->all() as $a) {
+            $key = 'route:'.$a['method'].' '.$a['uri'];
+            $route = $a['route'];
+            yield ExtractedUnit::unit($key, 'route', $a['summary'], ['method' => $a['method'], 'uri' => $a['uri'], 'name' => $a['name'], 'group' => $a['group']]);
+
+            foreach ($this->catalog->fields($route) as $field => $rules) {
+                yield ExtractedUnit::atomic($key, 'field:'.$field, 'field', "Field {$field}: {$rules}", ['rules' => $rules]);
+            }
+            yield ExtractedUnit::atomic($key, 'refuse:422', 'refusal', 'Refuses an invalid request (422)');
+            yield ExtractedUnit::atomic($key, 'refuse:404', 'refusal', 'Refuses a record that is not there or not theirs (404)');
+
+            if (! $this->catalog->canRefuse($route)) {
+                continue;
+            }
+            yield ExtractedUnit::atomic($key, 'refuse:403', 'refusal', 'Refuses someone not allowed (403)');
+            $allowed = $this->catalog->allowedRoles($route) ?: ($a['group'] === 'shared' ? $roles : [$a['group']]);
+            foreach ($roles as $role) {
+                $ok = in_array($role, $allowed, true);
+                yield ExtractedUnit::atomic($key, "role:{$role}:".($ok ? 'allowed' : 'denied'), 'role',
+                    ucfirst($role).($ok ? ' may do it' : ' is refused'));
+            }
+        }
+    }
+}
