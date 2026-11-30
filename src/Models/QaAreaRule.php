@@ -16,6 +16,9 @@ class QaAreaRule extends Model
 
     public const MATCH_SOURCE = 'source';
 
+    /** The unit's key starts with the pattern (`page:/client/cases`, `step:payment`, `email:case`): any kind of unit (v0.7.0). */
+    public const MATCH_KEY_PREFIX = 'key_prefix';
+
     protected $table = 'qa_area_rules';
 
     protected $fillable = ['match_type', 'pattern', 'suite_key', 'suite_title', 'feature_key', 'feature_title', 'position'];

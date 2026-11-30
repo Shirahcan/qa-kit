@@ -36,11 +36,21 @@ class QaUnit extends Model
     protected $fillable = [
         'key', 'parent_key', 'level', 'kind', 'source', 'title', 'detail', 'fingerprint',
         'suite_key', 'feature_key', 'excluded_reason', 'retired_at',
+        'description', 'audiences', 'edited_fields', 'edited_by', 'edited_at',
     ];
+
+    /** Who a node is for. A map node names one or more; a code unit inherits its feature's. */
+    public const AUDIENCES = ['client', 'consultant', 'employer', 'admin', 'partner', 'co_counsel', 'sponsor', 'guest'];
+
+    /** The fields an admin can edit; an edited one is never overwritten by an extract. */
+    public const EDITABLE = ['title', 'description', 'audiences', 'parent_key'];
 
     protected $casts = [
         'detail' => 'array',
         'retired_at' => 'datetime',
+        'audiences' => 'array',
+        'edited_fields' => 'array',
+        'edited_at' => 'datetime',
     ];
 
     public function scopeLive(Builder $q): Builder
@@ -69,8 +79,49 @@ class QaUnit extends Model
         return match ($this->level) {
             self::LEVEL_ATOMIC => $q->where('key', $this->key),
             self::LEVEL_UNIT => $q->where('parent_key', $this->key),
-            self::LEVEL_FEATURE => $q->where('feature_key', $this->key),
+            self::LEVEL_FEATURE => $q->whereIn('feature_key', $this->featureKeysBelow()),
             default => $q->where('suite_key', $this->key),
         };
+    }
+
+    /** Whether an admin edited this field (an extract leaves it alone). */
+    public function edited(string $field): bool
+    {
+        return in_array($field, (array) $this->edited_fields, true);
+    }
+
+    /**
+     * This feature and every sub-feature under it, at any depth (features nest, v0.7.0).
+     *
+     * @return list<string>
+     */
+    public function featureKeysBelow(): array
+    {
+        $all = [$this->key];
+        $frontier = [$this->key];
+        for ($depth = 0; $frontier !== [] && $depth < 8; $depth++) {
+            $frontier = self::query()->where('level', self::LEVEL_FEATURE)->whereIn('parent_key', $frontier)
+                ->whereNotIn('key', $all)->pluck('key')->all();
+            $all = array_merge($all, $frontier);
+        }
+
+        return $all;
+    }
+
+    /**
+     * Every node above this one, nearest first (unit, sub-feature, feature, suite).
+     *
+     * @return list<string>
+     */
+    public function ancestorKeys(): array
+    {
+        $keys = [];
+        $parent = $this->parent_key;
+        for ($depth = 0; $parent !== null && $depth < 10 && ! in_array($parent, $keys, true); $depth++) {
+            $keys[] = $parent;
+            $parent = self::query()->where('key', $parent)->value('parent_key');
+        }
+
+        return $keys;
     }
 }

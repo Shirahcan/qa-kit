@@ -16,6 +16,10 @@ final class ExtractedUnit
         public readonly ?string $parentKey = null,
         public readonly array $detail = [],
         public readonly ?string $excludedReason = null,
+        /** What it is, who uses it and what "working" means, in a non-technical reader's words (v0.7.0). */
+        public readonly ?string $description = null,
+        /** @var list<string> who it is for (QaUnit::AUDIENCES); empty inherits the feature's */
+        public readonly array $audiences = [],
     ) {
         if (! in_array($level, [QaUnit::LEVEL_UNIT, QaUnit::LEVEL_ATOMIC], true)) {
             throw new \InvalidArgumentException("An extractor yields units and atomic units, not {$level} ({$key}); suites and features come from the area rules.");
@@ -34,6 +38,13 @@ final class ExtractedUnit
     public static function atomic(string $parent, string $suffix, string $kind, string $title, array $detail = []): self
     {
         return new self($parent.'#'.$suffix, QaUnit::LEVEL_ATOMIC, $kind, $title, $parent, $detail);
+    }
+
+    /** The same unit, described. Wording only: it never changes the fingerprint. */
+    public function described(?string $description, array $audiences = []): self
+    {
+        return new self($this->key, $this->level, $this->kind, $this->title, $this->parentKey, $this->detail, $this->excludedReason,
+            $description !== null && trim($description) !== '' ? trim($description) : null, array_values(array_unique($audiences)));
     }
 
     /**

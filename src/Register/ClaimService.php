@@ -64,10 +64,8 @@ class ClaimService
     /** Active claims on this unit or anything above or below it; only one phase's when `$phase` is given. */
     private function overlapping(QaUnit $unit, ?string $phase = null)
     {
-        $above = array_values(array_filter([$unit->key, $unit->parent_key, $unit->feature_key, $unit->suite_key]));
-        if ($unit->level === QaUnit::LEVEL_ATOMIC && $unit->parent_key !== null) {
-            $above[] = QaUnit::query()->where('key', $unit->parent_key)->value('parent_key');
-        }
+        // Everything above, through any depth of sub-features (v0.7.0).
+        $above = array_values(array_filter(array_merge([$unit->key, $unit->feature_key, $unit->suite_key], $unit->ancestorKeys())));
         $column = match ($unit->level) {
             QaUnit::LEVEL_SUITE => 'suite_key',
             QaUnit::LEVEL_FEATURE => 'feature_key',
@@ -78,10 +76,11 @@ class ClaimService
         return QaClaim::query()->active()->when($phase !== null, fn ($q) => $q->where('phase', $phase))->where(function ($q) use ($above, $column, $unit) {
             $q->whereIn('unit_key', array_values(array_unique(array_filter($above))));
             if ($column !== null) {
-                $q->orWhereIn('unit_key', QaUnit::query()->where($column, $unit->key)->select('key'));
+                $below = $unit->level === QaUnit::LEVEL_FEATURE ? $unit->featureKeysBelow() : [$unit->key];
+                $q->orWhereIn('unit_key', QaUnit::query()->whereIn($column, $below)->select('key'));
                 if ($unit->level !== QaUnit::LEVEL_UNIT) {
-                    // a feature's or suite's units sit under it by parent_key too
-                    $q->orWhereIn('unit_key', QaUnit::query()->where('parent_key', $unit->key)->select('key'));
+                    // a feature's or suite's units (and sub-features) sit under it by parent_key too
+                    $q->orWhereIn('unit_key', QaUnit::query()->whereIn('parent_key', $below)->select('key'));
                 }
             }
         });

@@ -47,6 +47,7 @@ class UnitTreeWriter
                     'parent_key' => $u->parentKey, 'level' => $u->level, 'kind' => $u->kind, 'source' => $source,
                     'title' => mb_substr($u->title, 0, 300), 'detail' => $u->detail, 'fingerprint' => $fingerprint,
                     'excluded_reason' => $u->excludedReason,
+                    'description' => $u->description, 'audiences' => $u->audiences === [] ? null : $u->audiences,
                 ];
                 if ($row === null) {
                     QaUnit::create($attrs + ['key' => $key]);
@@ -57,6 +58,10 @@ class UnitTreeWriter
                 $restored = $row->retired_at !== null;
                 // A row written before v0.6.2 carries title + detail: it is unchanged if its detail is the same under its OLD title.
                 $changed = $row->fingerprint !== $fingerprint && $row->fingerprint !== $u->legacyFingerprint((string) $row->title);
+                // An admin's words and place win over the code's (v0.7.0).
+                foreach ((array) $row->edited_fields as $field) {
+                    unset($attrs[$field]);
+                }
                 $row->fill($attrs + ['retired_at' => null])->save();
                 if ($changed) {
                     $this->markStale($key);

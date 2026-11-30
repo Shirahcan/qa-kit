@@ -10,13 +10,19 @@ use Shirahcan\QaKit\Models\QaUnit;
  * Puts every live unit (and its atomic units) under a suite and a feature, from `qa_area_rules` in position order:
  * - `route_prefix`: the unit's `detail.uri` starts with the pattern;
  * - `page_prefix`: the unit's `detail.route` starts with the pattern;
- * - `source`: the unit came from that extractor.
+ * - `source`: the unit came from that extractor;
+ * - `key_prefix`: the unit's key starts with the pattern.
+ * A rule may point at a feature of the product map (v0.7.0): the map owns that feature's words and area, so the mapper
+ * only files units under it, and never retires it. A unit an admin moved stays where they put it.
  * The first match wins. A unit no rule takes goes to the suite `suite:unsorted` (feature by source), so it is VISIBLE
  * and an admin can add the rule, rather than silently missing from every suite.
  */
 class AreaMapper
 {
     public const UNSORTED = 'suite:unsorted';
+
+    /** @var array<string, QaUnit|null> map features already looked up in this run */
+    private array $mapNodes = [];
 
     /** @return array{mapped: int, unsorted: int} */
     public function map(): array
@@ -28,13 +34,23 @@ class AreaMapper
         DB::transaction(function () use ($rules, &$mapped, &$unsorted) {
             QaUnit::query()->live()->where('level', QaUnit::LEVEL_UNIT)->orderBy('key')->chunk(500, function ($units) use ($rules, &$mapped, &$unsorted) {
                 foreach ($units as $unit) {
+                    if ($unit->edited('parent_key') && $this->placeUnderAdminChoice($unit)) {
+                        $mapped++;
+
+                        continue;
+                    }
                     $rule = $rules->first(fn (QaAreaRule $r) => $this->matches($r, $unit));
                     [$suite, $suiteTitle, $feature, $featureTitle] = $rule
                         ? [$rule->suite_key, $rule->suite_title, ...$this->feature($rule, $unit)]
                         : [self::UNSORTED, 'Not yet sorted', 'feature:unsorted.'.$unit->source, 'Not yet sorted: '.$unit->source];
                     $rule ? $mapped++ : $unsorted++;
-                    $this->node($suite, QaUnit::LEVEL_SUITE, null, $suiteTitle, $suite, null);
-                    $this->node($feature, QaUnit::LEVEL_FEATURE, $suite, $featureTitle, $suite, $feature);
+                    $mapFeature = $this->mapNode($feature);
+                    if ($mapFeature !== null) {
+                        $suite = (string) $mapFeature->suite_key;
+                    } else {
+                        $this->node($suite, QaUnit::LEVEL_SUITE, null, $suiteTitle, $suite, null);
+                        $this->node($feature, QaUnit::LEVEL_FEATURE, $suite, $featureTitle, $suite, $feature);
+                    }
                     QaUnit::query()->where('key', $unit->key)->orWhere('parent_key', $unit->key)
                         ->update(['suite_key' => $suite, 'feature_key' => $feature]);
                     if ($unit->parent_key !== $feature) {
@@ -44,10 +60,11 @@ class AreaMapper
             });
 
             // A feature or suite no live unit sits under any more (its rule changed, its units retired) retires too.
+            // Only the mapper's OWN nodes: a map feature with no units is a gap the map shows, not something to hide.
             $usedFeatures = QaUnit::query()->live()->where('level', QaUnit::LEVEL_UNIT)->distinct()->pluck('feature_key')->filter()->all();
-            QaUnit::query()->live()->where('level', QaUnit::LEVEL_FEATURE)->whereNotIn('key', $usedFeatures)->update(['retired_at' => now()]);
+            QaUnit::query()->live()->where('source', 'areas')->where('level', QaUnit::LEVEL_FEATURE)->whereNotIn('key', $usedFeatures)->update(['retired_at' => now()]);
             $usedSuites = QaUnit::query()->live()->where('level', QaUnit::LEVEL_FEATURE)->distinct()->pluck('suite_key')->filter()->all();
-            QaUnit::query()->live()->where('level', QaUnit::LEVEL_SUITE)->whereNotIn('key', $usedSuites)->update(['retired_at' => now()]);
+            QaUnit::query()->live()->where('source', 'areas')->where('level', QaUnit::LEVEL_SUITE)->whereNotIn('key', $usedSuites)->update(['retired_at' => now()]);
         });
 
         return ['mapped' => $mapped, 'unsorted' => $unsorted];
@@ -94,8 +111,32 @@ class AreaMapper
             QaAreaRule::MATCH_ROUTE_PREFIX => isset($detail['uri']) && str_starts_with((string) $detail['uri'], $rule->pattern),
             QaAreaRule::MATCH_PAGE_PREFIX => isset($detail['route']) && str_starts_with((string) $detail['route'], $rule->pattern),
             QaAreaRule::MATCH_SOURCE => $unit->source === $rule->pattern,
+            QaAreaRule::MATCH_KEY_PREFIX => str_starts_with($unit->key, $rule->pattern),
             default => false,
         };
+    }
+
+    /** A live feature some other writer owns (the product map, or an admin): the mapper files units under it only. */
+    private function mapNode(string $key): ?QaUnit
+    {
+        if (! array_key_exists($key, $this->mapNodes)) {
+            $this->mapNodes[$key] = QaUnit::query()->live()->where('key', $key)->where('level', QaUnit::LEVEL_FEATURE)->where('source', '!=', 'areas')->first();
+        }
+
+        return $this->mapNodes[$key];
+    }
+
+    /** A unit an admin moved: keep it under the feature they chose while that feature lives. */
+    private function placeUnderAdminChoice(QaUnit $unit): bool
+    {
+        $feature = QaUnit::query()->live()->where('key', $unit->parent_key)->where('level', QaUnit::LEVEL_FEATURE)->first();
+        if ($feature === null) {
+            return false;
+        }
+        QaUnit::query()->where('key', $unit->key)->orWhere('parent_key', $unit->key)
+            ->update(['suite_key' => $feature->suite_key, 'feature_key' => $feature->key]);
+
+        return true;
     }
 
     private function node(string $key, string $level, ?string $parent, string $title, string $suite, ?string $feature): void
