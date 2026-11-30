@@ -40,4 +40,5 @@ A walk on the server that could not check its tab-only steps ends `partial`, nev
 `2026_12_05` adds `retired_at` + `retired_because` to `qa_walk_scripts` (nullable, additive).
 
 `save` keeps an id the product made (v0.9.2): `save request = "record:Model.field where k=v"` (the newest match) or
-`save request = "response:data.id"` (the last call's answer). The host product evaluates both on the server.
+`save request = "response:data.id"` (the last call's answer). The host product evaluates both on the server. Since
+v0.9.3 a save's value is the rest of the line, so the quotes are optional.

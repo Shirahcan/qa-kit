@@ -79,7 +79,7 @@
       "kind": "action", "engine": "both",
       "form": "save <name> = <path, record, response or value>",
       "args": [{"name": "name", "type": "name"}, {"name": "value", "type": "text"}],
-      "says": "Remember a value for later steps as {name}. Four kinds: the id in the current page's path (save case = path:2); a field of a record the product made, quoted (save request = \"record:InstalmentUnlockRequest.id where case_id={case} status=pending\"), the newest one that matches; a field of the last call's answer, quoted (save request = \"response:data.id\"), in a server walk after a call; or plain words. Use record: or response: for an id the product creates (a request, a payment), never a made-up value."
+      "says": "Remember a value for later steps as {name}. Four kinds: the id in the current page's path (save case = path:2); a field of a record the product made (save request = \"record:InstalmentUnlockRequest.id where case_id={case} status=pending\"), the newest one that matches; a field of the last call's answer (save request = \"response:data.id\"), in a server walk after a call; or plain words. Use record: or response: for an id the product creates (a request, a payment), never a made-up value."
     },
     "call": {
       "kind": "action", "engine": "server",

@@ -133,6 +133,12 @@ call POST /api/v1/client/cases/{case}/journey/instalment-unlock-request reason=\
         $this->assertTrue($script->ok(), implode(' ', array_map(fn ($p) => $p->message, $script->problems)));
         $this->assertSame('record:InstalmentUnlockRequest.id where case_id={case} status=pending', $script->toArray()['steps'][1]['args']['value']);
 
+        // Unquoted reads the same: the value is the rest of the line.
+        $bare = (new BwlAnalyzer)->check("server make create_test_case client=maria@example.com package=x as=case
+save request = record:InstalmentUnlockRequest.id where case_id={case}", [], 'api');
+        $this->assertTrue($bare->ok());
+        $this->assertSame('record:InstalmentUnlockRequest.id where case_id={case}', $bare->toArray()['steps'][1]['args']['value']);
+
         // The {case} inside the quote is a read like any other: it must be saved first.
         $early = (new BwlAnalyzer)->check('save request = "record:InstalmentUnlockRequest.id where case_id={case}"', [], 'api');
         $this->assertFalse($early->ok());

@@ -46,7 +46,7 @@ final class BwlParser
             'upload' => ['target' => $this->target($t, $form), 'document' => $this->document($this->after($t, '=', 'the test document', $form), $form)],
             'drag' => ['target' => $this->target($t, $form), 'to' => $this->targetAfter($t, 'to', $form)],
             'press' => ['key' => $this->word($t, 'the key', $form)],
-            'save' => ['name' => $this->name($this->word($t, 'the name', $form), $form), 'value' => $this->after($t, '=', 'the value', $form)],
+            'save' => ['name' => $this->name($this->word($t, 'the name', $form), $form), 'value' => $this->rest($this->after($t, '=', 'the value', $form), $t)],
             'call' => $this->call($t, $form),
             'server' => $this->server($t, $form),
             'expect' => $this->expect($t),
@@ -122,6 +122,22 @@ final class BwlParser
         array_shift($t);
 
         return $this->target($t, $form);
+    }
+
+    /**
+     * A save's value is the rest of the line, so `save x = record:Model.id where case_id={case}` reads the same quoted
+     * or not (v0.9.3).
+     *
+     * @param  list<array{v: string, q: bool}>  $t
+     */
+    private function rest(string $first, array &$t): string
+    {
+        $words = [$first];
+        while ($t !== []) {
+            $words[] = array_shift($t)['v'];
+        }
+
+        return implode(' ', $words);
     }
 
     private function after(array &$t, string $keyword, string $what, string $form): string
