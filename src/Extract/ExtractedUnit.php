@@ -36,8 +36,18 @@ final class ExtractedUnit
         return new self($parent.'#'.$suffix, QaUnit::LEVEL_ATOMIC, $kind, $title, $parent, $detail);
     }
 
+    /**
+     * What the code says about the unit, never its wording: renaming a page or rewording a check in plain words must not
+     * throw away the passes it already has (v0.6.2).
+     */
     public function fingerprint(): string
     {
-        return hash('sha256', $this->title."\n".json_encode($this->detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        return hash('sha256', $this->kind."\n".json_encode($this->detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
+    /** The v0.6.1-and-earlier fingerprint (title + detail): a row still carrying it is unchanged when only its title moved. */
+    public function legacyFingerprint(?string $title = null): string
+    {
+        return hash('sha256', ($title ?? $this->title)."\n".json_encode($this->detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }
 }

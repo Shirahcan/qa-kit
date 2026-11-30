@@ -43,6 +43,24 @@ class UnitTreeWriterTest extends RegisterTestCase
         ];
     }
 
+    public function test_rewording_a_title_keeps_its_pass_and_an_old_fingerprint_reads_unchanged(): void
+    {
+        $writer = new UnitTreeWriter;
+        $writer->write($this->source($this->units()));
+        QaCoverage::create(['unit_key' => 'route:POST x#field:email', 'phase' => 'dev', 'stale' => false]);
+
+        $reworded = array_map(fn (ExtractedUnit $u) => $u->key === 'route:POST x#field:email'
+            ? ExtractedUnit::atomic('route:POST x', 'field:email', 'field', 'The email must be a real address', ['rules' => 'required']) : $u, $this->units());
+        $this->assertSame(3, $writer->write($this->source($reworded))->total('unchanged'));
+        $this->assertFalse(QaCoverage::query()->where('unit_key', 'route:POST x#field:email')->first()->stale);
+        $this->assertSame('The email must be a real address', QaUnit::query()->where('key', 'route:POST x#field:email')->value('title'));
+
+        // A row written by v0.6.1 (title + detail) is unchanged when only its title moves.
+        $old = $this->units()[2];
+        QaUnit::query()->where('key', $old->key)->update(['fingerprint' => $old->legacyFingerprint()]);
+        $this->assertSame(3, $writer->write($this->source($reworded))->total('unchanged'));
+    }
+
     public function test_add_then_unchanged_then_changed_marks_stale_then_retires_and_flags_scenarios(): void
     {
         $writer = new UnitTreeWriter;

@@ -55,7 +55,8 @@ class UnitTreeWriter
                     continue;
                 }
                 $restored = $row->retired_at !== null;
-                $changed = $row->fingerprint !== $fingerprint;
+                // A row written before v0.6.2 carries title + detail: it is unchanged if its detail is the same under its OLD title.
+                $changed = $row->fingerprint !== $fingerprint && $row->fingerprint !== $u->legacyFingerprint((string) $row->title);
                 $row->fill($attrs + ['retired_at' => null])->save();
                 if ($changed) {
                     $this->markStale($key);

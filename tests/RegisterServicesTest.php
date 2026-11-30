@@ -20,6 +20,8 @@ class RegisterServicesTest extends RegisterTestCase
 {
     private string $title = 'Notes';
 
+    private string $rules = 'required';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -47,9 +49,10 @@ class RegisterServicesTest extends RegisterTestCase
     private function write(): void
     {
         $title = $this->title;
-        (new UnitTreeWriter)->write(new class($title) implements UnitExtractor
+        $rules = $this->rules;
+        (new UnitTreeWriter)->write(new class($title, $rules) implements UnitExtractor
         {
-            public function __construct(private string $title) {}
+            public function __construct(private string $title, private string $rules) {}
 
             public function source(): string
             {
@@ -59,7 +62,7 @@ class RegisterServicesTest extends RegisterTestCase
             public function extract(): iterable
             {
                 yield ExtractedUnit::unit('route:POST notes', 'route', $this->title);
-                yield ExtractedUnit::atomic('route:POST notes', 'field:body', 'field', 'body');
+                yield ExtractedUnit::atomic('route:POST notes', 'field:body', 'field', 'body', ['rules' => $this->rules]);
                 yield ExtractedUnit::atomic('route:POST notes', 'refuse:422', 'refusal', '422');
             }
         });
@@ -118,6 +121,10 @@ class RegisterServicesTest extends RegisterTestCase
 
         $this->title = 'Notes, renamed';
         $this->write();
-        $this->assertSame(0, app(CoverageCalculator::class)->for('route:POST notes')['covered']);
+        $this->assertSame(1, app(CoverageCalculator::class)->for('route:POST notes')['covered'], 'Rewording is not a code change.');
+
+        $this->rules = 'required|max:500';
+        $this->write();
+        $this->assertSame(0, app(CoverageCalculator::class)->for('route:POST notes')['covered'], 'A changed rule needs retesting.');
     }
 }
