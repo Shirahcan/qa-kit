@@ -19,3 +19,21 @@ The spec is part of the fingerprint, so changing what a check tests marks its ol
 (`edited_fields` contains `spec`) survives every re-extract. `BuildsOnOrder::order()` runs checks after what they
 build on and refuses a circle; `BuildsOnOrder::dependants()` is what a failure blocks. Migration
 `2026_12_02_000000_add_behaviour_spec_to_qa_units` adds two nullable JSON columns, nothing else.
+
+## BWL, the browser walk language, and walks (v0.9.0)
+
+A behaviour check is run by a WALK: a BWL script, one step per line, on the server (`api`) or in the tester's own
+browser tab (`tab`). ONE definition, `resources/bwl/verbs.json` (verbs, roles, server ops, expectations); everything
+else reads it and nothing restates it.
+
+| Class | What it does |
+|---|---|
+| `Bwl\BwlParser` | Reads a script into `BwlStep`s; a line it cannot read is a located `BwlProblem` (never an exception) |
+| `Bwl\BwlAnalyzer` | What the script means: every `{name}` saved before it is read, server ops known and complete, tab-only steps noted on the api engine |
+| `Bwl\BwlSpec` | The language as taught to the model that writes a walk, derived from verbs.json |
+| `Models\QaWalkScript` | The script for one check's spec (its fingerprint): written once, replayed with no AI; `needs_review` after a repair |
+| `Models\QaWalk` | One run: cursor, status, saved values, who it acts as. `liveInTabFor()` is what a tab resumes on every page load; `record()` only accepts the step at the cursor (a stale tab cannot overwrite a later one) |
+| `Models\QaWalkStep` | What one step did (passed, failed, not_checked, skipped) with its evidence |
+
+A walk on the server that could not check its tab-only steps ends `partial`, never `passed`. Migration
+`2026_12_03_000000_create_qa_walk_tables` creates three tables and changes nothing else.

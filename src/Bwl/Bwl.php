@@ -1,0 +1,43 @@
+<?php
+
+namespace Shirahcan\QaKit\Bwl;
+
+/**
+ * BWL, the browser walk language: ONE definition (`resources/bwl/verbs.json`) that the parser, the analyzer, the spec
+ * taught to the model and the browser runtime all read. Never restate a verb anywhere else.
+ */
+final class Bwl
+{
+    /** @var array<string, mixed>|null */
+    private static ?array $definition = null;
+
+    /** @return array<string, mixed> */
+    public static function definition(): array
+    {
+        return self::$definition ??= json_decode((string) file_get_contents(dirname(__DIR__, 2).'/resources/bwl/verbs.json'), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public static function verbs(): array
+    {
+        return self::definition()['verbs'];
+    }
+
+    /** @return list<string> */
+    public static function roles(): array
+    {
+        return self::definition()['roles'];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public static function serverOps(): array
+    {
+        return self::definition()['server_ops'];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public static function expectations(): array
+    {
+        return self::definition()['expectations'];
+    }
+}

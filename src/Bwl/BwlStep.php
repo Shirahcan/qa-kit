@@ -1,0 +1,35 @@
+<?php
+
+namespace Shirahcan\QaKit\Bwl;
+
+/**
+ * One step of a walk. `args` by verb: target = [role, name]; value, path, person, key, document, name as strings;
+ * server: op + params; expect: what + its own fields (words, target, value, method, path, status, model, where, count,
+ * params).
+ */
+final class BwlStep
+{
+    /** @param  array<string, mixed>  $args */
+    public function __construct(
+        public readonly int $line,
+        public readonly string $verb,
+        public readonly array $args,
+        public readonly string $raw,
+    ) {}
+
+    /** Where it runs: tab, server or both (an expectation reads its own engine). */
+    public function engine(): string
+    {
+        if ($this->verb === 'expect') {
+            return (string) (Bwl::expectations()[$this->args['what'] ?? '']['engine'] ?? 'both');
+        }
+
+        return (string) (Bwl::verbs()[$this->verb]['engine'] ?? 'both');
+    }
+
+    /** @return array{line: int, verb: string, args: array<string, mixed>, engine: string, raw: string} */
+    public function toArray(): array
+    {
+        return ['line' => $this->line, 'verb' => $this->verb, 'args' => $this->args, 'engine' => $this->engine(), 'raw' => $this->raw];
+    }
+}

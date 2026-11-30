@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "about": "BWL, the browser walk language: one step per line, read top to bottom. A walk runs in the tester's own browser tab (engine tab) or on the server (engine api); server steps always run on the server. Targets are what a person sees: a role and its accessible name, never CSS. {name} reads a value an earlier step saved.",
+  "roles": ["button", "link", "textbox", "combobox", "checkbox", "radio", "switch", "tab", "menuitem", "option", "heading", "dialog", "region", "row", "cell", "img", "label", "text"],
+  "verbs": {
+    "as": {
+      "kind": "action", "engine": "both",
+      "form": "as <person>",
+      "args": [{"name": "person", "type": "person"}],
+      "says": "Act as this test person from here on (by email or a saved {name}). In the tab the admin impersonates them; the walk resumes after the reload."
+    },
+    "goto": {
+      "kind": "action", "engine": "both",
+      "form": "goto <path>",
+      "args": [{"name": "path", "type": "path"}],
+      "says": "Open a page of the product by its path, e.g. goto /client/cases/{case}/journey."
+    },
+    "click": {
+      "kind": "action", "engine": "tab",
+      "form": "click <role> \"<name>\"",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "Click what a person would click: a button, link, tab, menu item or option, found by its role and its visible or accessible name."
+    },
+    "type": {
+      "kind": "action", "engine": "tab",
+      "form": "type <role> \"<name>\" = \"<text>\"",
+      "args": [{"name": "target", "type": "target"}, {"name": "value", "type": "text"}],
+      "says": "Type into a field found by its label, replacing what is there."
+    },
+    "choose": {
+      "kind": "action", "engine": "tab",
+      "form": "choose <role> \"<name>\" = \"<option>\"",
+      "args": [{"name": "target", "type": "target"}, {"name": "value", "type": "text"}],
+      "says": "Pick an option in a select, combobox or radio group by the option's words."
+    },
+    "check": {
+      "kind": "action", "engine": "tab",
+      "form": "check <role> \"<name>\"",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "Tick a checkbox or turn a switch on (unchanged when it already is)."
+    },
+    "uncheck": {
+      "kind": "action", "engine": "tab",
+      "form": "uncheck <role> \"<name>\"",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "Untick a checkbox or turn a switch off."
+    },
+    "upload": {
+      "kind": "action", "engine": "tab",
+      "form": "upload <role> \"<name>\" = <document>",
+      "args": [{"name": "target", "type": "target"}, {"name": "document", "type": "document"}],
+      "says": "Give a file input a TEST document (test:passport, test:bank-statement ...), never a real person's file."
+    },
+    "drag": {
+      "kind": "action", "engine": "tab",
+      "form": "drag <role> \"<name>\" to <role> \"<name>\"",
+      "args": [{"name": "target", "type": "target"}, {"name": "to", "type": "target"}],
+      "says": "Drag one thing onto another (a card to a column, a row to a new place)."
+    },
+    "sign": {
+      "kind": "action", "engine": "tab",
+      "form": "sign <role> \"<name>\"",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "Draw a signature on a signing pad."
+    },
+    "press": {
+      "kind": "action", "engine": "tab",
+      "form": "press <key>",
+      "args": [{"name": "key", "type": "key"}],
+      "says": "Press a key on the focused element: Enter, Escape, Tab, ArrowDown ..."
+    },
+    "wait_for": {
+      "kind": "action", "engine": "tab",
+      "form": "wait_for <role> \"<name>\"",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "Wait (up to 20 seconds) until something appears, e.g. wait_for text \"under review\"."
+    },
+    "save": {
+      "kind": "action", "engine": "both",
+      "form": "save <name> = <path or value>",
+      "args": [{"name": "name", "type": "name"}, {"name": "value", "type": "text"}],
+      "says": "Remember a value for later steps as {name}: the id in the current page's path (save case = path:2), or plain words."
+    },
+    "server": {
+      "kind": "action", "engine": "server",
+      "form": "server <op> key=value ...",
+      "args": [{"name": "op", "type": "server_op"}, {"name": "params", "type": "params"}],
+      "says": "A step only the server can take, on TEST data only. The ops are listed under server_ops."
+    },
+    "expect": {
+      "kind": "expect", "engine": "both",
+      "form": "expect <what> ...",
+      "args": [{"name": "what", "type": "expectation"}],
+      "says": "Check something; a walk passes only when every expect holds. The kinds are listed under expectations."
+    }
+  },
+  "server_ops": {
+    "make": {"says": "Make test data through a test-data operation and save what it made: server make create_test_case as=case package=\"study permit\" family=spouse. The op's own params follow.", "params": ["as"]},
+    "pay": {"says": "Pay what the person in front of the case owes now, through the payments service's test path: server pay case={case}.", "params": ["case"]},
+    "run": {"says": "Run a scheduled check now: server run instalments:advance (optionally case={case}).", "params": ["command"]},
+    "shift_dates": {"says": "Move every date on a test case: server shift_dates case={case} days=-27.", "params": ["case", "days"]},
+    "simulate": {"says": "Something from outside: server simulate case={case} event=card_declined | insufficient_funds | client_replies | ircc_letter_arrives.", "params": ["case", "event"]}
+  },
+  "expectations": {
+    "text": {"engine": "tab", "form": "expect text \"<words>\"", "says": "These words are on the page (case and spacing ignored)."},
+    "no_text": {"engine": "tab", "form": "expect no_text \"<words>\"", "says": "These words are NOT on the page."},
+    "field": {"engine": "tab", "form": "expect field <role> \"<name>\" = \"<value>\"", "says": "A field holds this value."},
+    "visible": {"engine": "tab", "form": "expect visible <role> \"<name>\"", "says": "Something a person can see and use: a button, link, heading ..."},
+    "toast": {"engine": "tab", "form": "expect toast \"<words>\"", "says": "A success or info message with these words appeared."},
+    "request": {"engine": "both", "form": "expect request <METHOD> <path part> -> <status>", "says": "A request the page sent (or the api engine made) answered with this status, e.g. expect request POST /instalment-unlock-request -> 200."},
+    "no_console_errors": {"engine": "tab", "form": "expect no_console_errors", "says": "Nothing was written to the browser console as an error since the walk started."},
+    "record": {"engine": "server", "form": "expect record <Model> where field=value ... [count=N]", "says": "Rows exist with these values, e.g. expect record InstalmentUnlockRequest where case_id={case} status=pending decider_type=admin."},
+    "email": {"engine": "server", "form": "expect email to=<person or role> template=<slug>", "says": "An email from this template went to them since the walk started (the Test inbox on the test server)."},
+    "notification": {"engine": "server", "form": "expect notification to=<person or role> event=<words> [channel=database|mail]", "says": "They were notified on this channel since the walk started."},
+    "no_email": {"engine": "server", "form": "expect no_email to=<person or role> template=<slug>", "says": "No such email went to them since the walk started."}
+  }
+}

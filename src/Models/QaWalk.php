@@ -1,0 +1,168 @@
+<?php
+
+namespace Shirahcan\QaKit\Models;
+
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Shirahcan\QaKit\Bwl\BwlScript;
+
+/**
+ * One run of a BWL script for one behaviour check, on the server (`api`) or in the tester's own tab (`tab`).
+ * Where it is lives HERE (the cursor), never in the browser: every page load asks for the live walk and resumes at the
+ * cursor, which is what survives an impersonation switch and the full reloads the product does.
+ *
+ * Every change goes through one method below; nothing writes the status or the cursor directly.
+ */
+class QaWalk extends Model
+{
+    use HasUuids;
+
+    public const ENGINE_API = 'api';
+
+    public const ENGINE_TAB = 'tab';
+
+    public const QUEUED = 'queued';
+
+    public const RUNNING = 'running';
+
+    public const PAUSED = 'paused';
+
+    /** Every step passed. */
+    public const PASSED = 'passed';
+
+    /** Everything the server can check passed; the steps that need the tab were not checked. Not a pass. */
+    public const PARTIAL = 'partial';
+
+    public const FAILED = 'failed';
+
+    /** Never ran: a check it builds on failed in the same batch. */
+    public const BLOCKED = 'blocked';
+
+    public const STOPPED = 'stopped';
+
+    public const LIVE = [self::QUEUED, self::RUNNING, self::PAUSED];
+
+    protected $table = 'qa_walks';
+
+    protected $fillable = ['unit_key', 'script_id', 'engine', 'status', 'steps', 'cursor', 'saved', 'started_by', 'acting_as', 'batch_id', 'run_id', 'error', 'started_at', 'ended_at'];
+
+    protected $casts = ['steps' => 'array', 'saved' => 'array', 'cursor' => 'integer', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
+
+    /** A new walk over a parsed, analyzed script. A script with errors never becomes a walk. */
+    public static function begin(QaUnit $check, BwlScript $script, string $engine, string $startedBy, ?QaWalkScript $source = null, ?string $batchId = null): self
+    {
+        if (! $script->ok()) {
+            throw new \InvalidArgumentException('The walk has problems and cannot run: '.implode(' ', array_map(fn ($p) => "line {$p->line}: {$p->message}", $script->problems)));
+        }
+        if (! in_array($engine, [self::ENGINE_API, self::ENGINE_TAB], true)) {
+            throw new \InvalidArgumentException("A walk runs on the server (api) or in the tab (tab), not {$engine}.");
+        }
+
+        return self::create(['unit_key' => $check->key, 'script_id' => $source?->id, 'engine' => $engine, 'status' => self::QUEUED,
+            'steps' => $script->toArray()['steps'], 'cursor' => 0, 'saved' => [], 'started_by' => $startedBy, 'batch_id' => $batchId]);
+    }
+
+    /** The live tab walk this person started, if any: what their tab resumes on every page load. */
+    public static function liveInTabFor(string $userId): ?self
+    {
+        return self::query()->where('started_by', $userId)->where('engine', self::ENGINE_TAB)->whereIn('status', self::LIVE)->latest()->first();
+    }
+
+    public function walkSteps(): HasMany
+    {
+        return $this->hasMany(QaWalkStep::class, 'walk_id')->orderBy('idx');
+    }
+
+    public function isLive(): bool
+    {
+        return in_array($this->status, self::LIVE, true);
+    }
+
+    /** @return array<string, mixed>|null the step at the cursor */
+    public function currentStep(): ?array
+    {
+        return ((array) $this->steps)[$this->cursor] ?? null;
+    }
+
+    public function start(): void
+    {
+        $this->mustBe([self::QUEUED, self::PAUSED], 'start');
+        $this->forceFill(['status' => self::RUNNING, 'started_at' => $this->started_at ?? now()])->save();
+    }
+
+    public function pause(): void
+    {
+        $this->mustBe([self::RUNNING], 'pause');
+        $this->forceFill(['status' => self::PAUSED])->save();
+    }
+
+    public function stop(?string $why = null): void
+    {
+        $this->mustBe(self::LIVE, 'stop');
+        $this->forceFill(['status' => self::STOPPED, 'error' => $why, 'ended_at' => now()])->save();
+    }
+
+    public function block(string $why): void
+    {
+        $this->mustBe([self::QUEUED], 'block');
+        $this->forceFill(['status' => self::BLOCKED, 'error' => $why, 'ended_at' => now()])->save();
+    }
+
+    /** Who the walk acts as from now on (an `as` step), so a reload can say it. */
+    public function actAs(?string $person): void
+    {
+        $this->forceFill(['acting_as' => $person])->save();
+    }
+
+    /** Keep a value an earlier step saved, for {name} in later steps. */
+    public function remember(string $name, string $value): void
+    {
+        $this->forceFill(['saved' => array_merge((array) $this->saved, [$name => $value])])->save();
+    }
+
+    /**
+     * What the step at $idx did. Only the step at the cursor can be recorded (a stale tab cannot overwrite a later
+     * one); recording it moves the cursor on. A failed step ends the walk; the last step finishes it.
+     *
+     * @param  array<string, mixed>|null  $evidence
+     */
+    public function record(int $idx, string $status, ?array $evidence = null, ?string $error = null): void
+    {
+        $this->mustBe([self::RUNNING], 'record a step');
+        if ($idx !== $this->cursor) {
+            throw new \DomainException("This walk is at step {$this->cursor}, not {$idx}: reload to resume.");
+        }
+        if (! in_array($status, QaWalkStep::STATUSES, true)) {
+            throw new \InvalidArgumentException("A step is passed, failed, not_checked or skipped, not {$status}.");
+        }
+        $step = $this->currentStep() ?? throw new \DomainException('This walk has no step '.$idx.'.');
+        QaWalkStep::query()->updateOrCreate(['walk_id' => $this->id, 'idx' => $idx],
+            ['line' => (int) $step['line'], 'verb' => (string) $step['verb'], 'status' => $status, 'evidence' => $evidence, 'error' => $error, 'at' => now()]);
+
+        $this->cursor = $idx + 1;
+        if ($status === QaWalkStep::FAILED) {
+            $this->forceFill(['status' => self::FAILED, 'error' => $error, 'ended_at' => now()])->save();
+
+            return;
+        }
+        $this->save();
+        if ($this->cursor >= count((array) $this->steps)) {
+            $this->finish();
+        }
+    }
+
+    private function finish(): void
+    {
+        $unchecked = $this->walkSteps()->where('status', QaWalkStep::NOT_CHECKED)->exists();
+        $this->forceFill(['status' => $unchecked ? self::PARTIAL : self::PASSED, 'ended_at' => now()])->save();
+    }
+
+    /** @param  list<string>  $from */
+    private function mustBe(array $from, string $what): void
+    {
+        if (! in_array($this->status, $from, true)) {
+            throw new \DomainException("A {$this->status} walk cannot {$what}.");
+        }
+    }
+}

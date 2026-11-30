@@ -1,0 +1,112 @@
+<?php
+
+namespace Shirahcan\QaKit\Tests;
+
+use PHPUnit\Framework\TestCase;
+use Shirahcan\QaKit\Bwl\Bwl;
+use Shirahcan\QaKit\Bwl\BwlAnalyzer;
+use Shirahcan\QaKit\Bwl\BwlParser;
+use Shirahcan\QaKit\Bwl\BwlSpec;
+
+class BwlLanguageTest extends TestCase
+{
+    private const WALK = <<<'BWL'
+# A marketplace client asks to pay in instalments
+server make create_test_case as=case package="study permit"
+as maria.client@example.com
+goto /client/cases/{case}/journey
+click button "Need to pay in instalments? Request a plan"
+type textbox "Reason for requesting instalments (optional)" = "Two payments help"
+click button "Send request"
+expect request POST /journey/instalment-unlock-request -> 200
+expect text "under review"
+expect no_console_errors
+expect record InstalmentUnlockRequest where case_id={case} status=pending decider_type=admin count=1
+expect email to=admins template=instalment-unlock-requested-admin
+server run instalments:advance case={case}
+upload button "Passport" = test:passport
+drag row "Bank statement" to region "Approved"
+BWL;
+
+    public function test_a_walk_reads_into_steps_with_their_engines(): void
+    {
+        $script = (new BwlAnalyzer)->check(self::WALK);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertCount(14, $steps);
+        $this->assertSame(['op' => 'make', 'params' => ['operation' => 'create_test_case', 'as' => 'case', 'package' => 'study permit']], $steps[0]['args']);
+        $this->assertSame('server', $steps[0]['engine']);
+        $this->assertSame(['button', 'Need to pay in instalments? Request a plan'], $steps[3]['args']['target']);
+        $this->assertSame('Two payments help', $steps[4]['args']['value']);
+        $this->assertSame(['what' => 'request', 'method' => 'POST', 'path' => '/journey/instalment-unlock-request', 'status' => 200], $steps[6]['args']);
+        $this->assertSame('tab', $steps[7]['engine']);
+        $this->assertSame(['what' => 'record', 'model' => 'InstalmentUnlockRequest', 'where' => ['case_id' => '{case}', 'status' => 'pending', 'decider_type' => 'admin'], 'count' => 1], $steps[9]['args']);
+        $this->assertSame('server', $steps[9]['engine']);
+        $this->assertSame(['command' => 'instalments:advance', 'case' => '{case}'], $steps[11]['args']['params']);
+        $this->assertSame(['row', 'Bank statement'], $steps[13]['args']['target']);
+        $this->assertSame(['region', 'Approved'], $steps[13]['args']['to']);
+    }
+
+    public function test_every_problem_is_located_and_says_how_to_fix_it(): void
+    {
+        $script = (new BwlAnalyzer)->check(implode("\n", [
+            'tap button "Save"',                       // 1 unknown step
+            'click widget "Save"',                     // 2 unknown role
+            'click button Save',                       // 3 name not quoted
+            'goto client/cases',                       // 4 no leading slash
+            'upload textbox "File" = C:/real.pdf',     // 5 not a test document
+            'expect request POST /x -> ok',            // 6 bad status
+            'expect record Case status=open',          // 7 missing where
+            'goto /client/cases/{case}',               // 8 read before saved
+            'server teleport',                         // 9 unknown server op
+            'server pay',                              // 10 no case
+            'click button "Unclosed',                  // 11 open quote
+        ]));
+
+        $lines = array_map(fn ($p) => $p['line'], $script->toArray()['problems']);
+        $this->assertSame(range(1, 11), $lines);
+        $this->assertFalse($script->ok());
+        $messages = array_column($script->toArray()['problems'], 'message');
+        $this->assertStringContainsString('The steps are:', $messages[0]);
+        $this->assertStringContainsString('Only TEST documents', $messages[4]);
+        $this->assertStringContainsString('{case} is read before anything saved it', $messages[7]);
+    }
+
+    public function test_on_the_server_a_step_that_needs_the_tab_is_a_note_not_an_error(): void
+    {
+        $script = (new BwlAnalyzer)->check("as maria.client@example.com\nclick button \"Send request\"\nexpect text \"under review\"", [], 'api');
+
+        $this->assertTrue($script->ok());
+        $this->assertSame([2, 3], array_map(fn ($p) => $p['line'], $script->toArray()['problems']));
+        $this->assertSame('note', $script->toArray()['problems'][0]['severity']);
+    }
+
+    public function test_the_definition_describes_every_verb_and_expectation(): void
+    {
+        foreach (Bwl::verbs() as $verb => $d) {
+            $this->assertNotEmpty($d['form'], $verb);
+            $this->assertNotEmpty($d['says'], $verb);
+        }
+        foreach (Bwl::expectations() as $what => $d) {
+            $this->assertStringStartsWith("expect {$what}", $d['form']);
+        }
+        $this->assertSame(['make', 'pay', 'run', 'shift_dates', 'simulate'], array_keys(Bwl::serverOps()));
+        $this->assertInstanceOf(BwlParser::class, new BwlParser);
+    }
+
+    public function test_the_spec_taught_to_the_model_names_every_verb_op_and_expectation(): void
+    {
+        $spec = BwlSpec::text();
+        foreach (Bwl::verbs() as $verb => $v) {
+            $this->assertStringContainsString($v['form'], $spec, $verb);
+        }
+        foreach (array_keys(Bwl::serverOps()) as $op) {
+            $this->assertStringContainsString('server '.$op, $spec);
+        }
+        foreach (Bwl::expectations() as $e) {
+            $this->assertStringContainsString($e['form'], $spec);
+        }
+        $this->assertStringContainsString('pay with server pay', $spec);
+    }
+}

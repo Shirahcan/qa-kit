@@ -1,0 +1,254 @@
+<?php
+
+namespace Shirahcan\QaKit\Bwl;
+
+/**
+ * Reads a walk, one step per line (`#` starts a comment). Every line it cannot read becomes a located problem, never an
+ * exception: a person or the model fixes the walk from the list. Meaning (saved names, server ops, engines) is checked by
+ * {@see BwlAnalyzer}.
+ */
+final class BwlParser
+{
+    public function parse(string $source): BwlScript
+    {
+        $steps = [];
+        $problems = [];
+        foreach (preg_split('/\R/', $source) ?: [] as $i => $raw) {
+            $line = $i + 1;
+            $text = trim($raw);
+            if ($text === '' || str_starts_with($text, '#')) {
+                continue;
+            }
+            try {
+                $steps[] = $this->step($line, $text);
+            } catch (\InvalidArgumentException $e) {
+                $problems[] = new BwlProblem($line, $e->getMessage());
+            }
+        }
+
+        return new BwlScript($steps, $problems);
+    }
+
+    private function step(int $line, string $text): BwlStep
+    {
+        $t = $this->tokens($text);
+        $verb = strtolower((string) array_shift($t)['v']);
+        $verbs = Bwl::verbs();
+        if (! isset($verbs[$verb])) {
+            throw new \InvalidArgumentException("\"{$verb}\" is not a step. The steps are: ".implode(', ', array_keys($verbs)).'.');
+        }
+        $form = (string) $verbs[$verb]['form'];
+        $args = match ($verb) {
+            'as' => ['person' => $this->word($t, 'the person (an email or a saved {name})', $form)],
+            'goto' => ['path' => $this->path($this->word($t, 'the page path', $form), $form)],
+            'click', 'check', 'uncheck', 'sign', 'wait_for' => ['target' => $this->target($t, $form)],
+            'type', 'choose' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
+            'upload' => ['target' => $this->target($t, $form), 'document' => $this->document($this->after($t, '=', 'the test document', $form), $form)],
+            'drag' => ['target' => $this->target($t, $form), 'to' => $this->targetAfter($t, 'to', $form)],
+            'press' => ['key' => $this->word($t, 'the key', $form)],
+            'save' => ['name' => $this->name($this->word($t, 'the name', $form), $form), 'value' => $this->after($t, '=', 'the value', $form)],
+            'server' => $this->server($t, $form),
+            'expect' => $this->expect($t),
+        };
+        if ($t !== []) {
+            throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
+        }
+
+        return new BwlStep($line, $verb, $args, $text);
+    }
+
+    /** @return list<array{v: string, q: bool}> words and "quoted strings" (\" inside quotes) */
+    private function tokens(string $text): array
+    {
+        // key="a value with spaces" | "quoted words" | a word
+        preg_match_all('/([^\s"]+=)"((?:[^"\\\\]|\\\\.)*)"|"((?:[^"\\\\]|\\\\.)*)"|(\S+)/u', $text, $m, PREG_SET_ORDER);
+        $out = [];
+        foreach ($m as $x) {
+            if (($x[1] ?? '') !== '') {
+                $out[] = ['v' => $x[1].stripcslashes($x[2]), 'q' => false, 'kv' => true];
+            } elseif (isset($x[4]) && $x[4] !== '') {
+                $out[] = ['v' => $x[4], 'q' => false];
+            } else {
+                $out[] = ['v' => stripcslashes($x[3]), 'q' => true];
+            }
+        }
+        // An unclosed quote leaves a stray `"` word: say so rather than reading half a name.
+        foreach ($out as $tok) {
+            if (! $tok['q'] && empty($tok['kv']) && str_contains($tok['v'], '"')) {
+                throw new \InvalidArgumentException('A quote is not closed.');
+            }
+        }
+
+        return $out;
+    }
+
+    private function word(array &$t, string $what, string $form): string
+    {
+        $tok = array_shift($t);
+        if ($tok === null || $tok['v'] === '') {
+            throw new \InvalidArgumentException("Missing {$what}. The form is: {$form}");
+        }
+
+        return $tok['v'];
+    }
+
+    private function quoted(array &$t, string $what, string $form): string
+    {
+        $tok = array_shift($t);
+        if ($tok === null || ! $tok['q']) {
+            throw new \InvalidArgumentException("Missing {$what} in quotes. The form is: {$form}");
+        }
+
+        return $tok['v'];
+    }
+
+    /** @return array{0: string, 1: string} role and accessible name */
+    private function target(array &$t, string $form): array
+    {
+        $role = strtolower($this->word($t, 'what to find (a role such as button, link, textbox)', $form));
+        if (! in_array($role, Bwl::roles(), true)) {
+            throw new \InvalidArgumentException("\"{$role}\" is not something a page shows. Use one of: ".implode(', ', Bwl::roles()).'.');
+        }
+
+        return [$role, $this->quoted($t, 'its name', $form)];
+    }
+
+    private function targetAfter(array &$t, string $keyword, string $form): array
+    {
+        if (($t[0]['v'] ?? null) !== $keyword) {
+            throw new \InvalidArgumentException("Missing \"{$keyword}\". The form is: {$form}");
+        }
+        array_shift($t);
+
+        return $this->target($t, $form);
+    }
+
+    private function after(array &$t, string $keyword, string $what, string $form): string
+    {
+        if (($t[0]['v'] ?? null) !== $keyword || ($t[0]['q'] ?? true)) {
+            throw new \InvalidArgumentException("Missing \"{$keyword}\" and {$what}. The form is: {$form}");
+        }
+        array_shift($t);
+        $tok = array_shift($t);
+        if ($tok === null) {
+            throw new \InvalidArgumentException("Missing {$what}. The form is: {$form}");
+        }
+
+        return $tok['v'];
+    }
+
+    private function path(string $path, string $form): string
+    {
+        if (! str_starts_with($path, '/')) {
+            throw new \InvalidArgumentException("A page path starts with /. The form is: {$form}");
+        }
+
+        return $path;
+    }
+
+    private function document(string $doc, string $form): string
+    {
+        if (! preg_match('/^test:[a-z0-9-]+$/', $doc)) {
+            throw new \InvalidArgumentException("Only TEST documents can be uploaded (test:passport, test:bank-statement ...). The form is: {$form}");
+        }
+
+        return $doc;
+    }
+
+    private function name(string $name, string $form): string
+    {
+        if (! preg_match('/^[a-z][a-z0-9_]*$/', $name)) {
+            throw new \InvalidArgumentException("A saved name is lower-case letters, digits and _. The form is: {$form}");
+        }
+
+        return $name;
+    }
+
+    /** @return array<string, string> key=value words ("quoted" values keep their spaces) */
+    private function params(array &$t, string $form): array
+    {
+        $out = [];
+        while ($t !== []) {
+            $tok = array_shift($t);
+            if ($tok['q'] || ! str_contains($tok['v'], '=')) {
+                throw new \InvalidArgumentException('"'.$tok['v'].'" is not key=value. The form is: '.$form);
+            }
+            [$k, $v] = explode('=', $tok['v'], 2);
+            if ($v === '' && ($t[0]['q'] ?? false)) {
+                $v = array_shift($t)['v'];
+            }
+            $out[$k] = $v;
+        }
+
+        return $out;
+    }
+
+    /** @return array{op: string, params: array<string, string>} */
+    private function server(array &$t, string $form): array
+    {
+        $op = $this->word($t, 'the server step (make, pay, run, shift_dates, simulate)', $form);
+        $first = [];
+        if ($op === 'run' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
+            $first = ['command' => array_shift($t)['v']];
+        } elseif ($op === 'make' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
+            $first = ['operation' => array_shift($t)['v']];
+        }
+
+        return ['op' => $op, 'params' => $first + $this->params($t, $form)];
+    }
+
+    /** @return array<string, mixed> */
+    private function expect(array &$t): array
+    {
+        $kinds = Bwl::expectations();
+        $what = strtolower((string) (array_shift($t)['v'] ?? ''));
+        if (! isset($kinds[$what])) {
+            throw new \InvalidArgumentException("\"{$what}\" is not something to expect. Use one of: ".implode(', ', array_keys($kinds)).'.');
+        }
+        $form = (string) $kinds[$what]['form'];
+
+        return ['what' => $what] + match ($what) {
+            'text', 'no_text', 'toast' => ['words' => $this->quoted($t, 'the words', $form)],
+            'field' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
+            'visible' => ['target' => $this->target($t, $form)],
+            'request' => $this->request($t, $form),
+            'no_console_errors' => [],
+            'record' => $this->record($t, $form),
+            'email', 'no_email', 'notification' => ['params' => $this->params($t, $form)],
+        };
+    }
+
+    /** @return array{method: string, path: string, status: int} */
+    private function request(array &$t, string $form): array
+    {
+        $method = strtoupper($this->word($t, 'the method', $form));
+        if (! in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+            throw new \InvalidArgumentException("\"{$method}\" is not a request method. The form is: {$form}");
+        }
+        $path = $this->word($t, 'the part of the path', $form);
+        $status = $this->after($t, '->', 'the status', $form);
+        if (! preg_match('/^[1-5]\d\d$/', $status)) {
+            throw new \InvalidArgumentException("\"{$status}\" is not a status such as 200 or 422. The form is: {$form}");
+        }
+
+        return ['method' => $method, 'path' => $path, 'status' => (int) $status];
+    }
+
+    /** @return array{model: string, where: array<string, string>, count: ?int} */
+    private function record(array &$t, string $form): array
+    {
+        $model = $this->word($t, 'the record type', $form);
+        if (($t[0]['v'] ?? null) !== 'where') {
+            throw new \InvalidArgumentException("Missing \"where\". The form is: {$form}");
+        }
+        array_shift($t);
+        $where = $this->params($t, $form);
+        $count = isset($where['count']) ? (int) $where['count'] : null;
+        unset($where['count']);
+        if ($where === []) {
+            throw new \InvalidArgumentException("Say which records: field=value after where. The form is: {$form}");
+        }
+
+        return ['model' => $model, 'where' => $where, 'count' => $count];
+    }
+}
