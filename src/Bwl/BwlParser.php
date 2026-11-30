@@ -47,6 +47,7 @@ final class BwlParser
             'drag' => ['target' => $this->target($t, $form), 'to' => $this->targetAfter($t, 'to', $form)],
             'press' => ['key' => $this->word($t, 'the key', $form)],
             'save' => ['name' => $this->name($this->word($t, 'the name', $form), $form), 'value' => $this->after($t, '=', 'the value', $form)],
+            'call' => $this->call($t, $form),
             'server' => $this->server($t, $form),
             'expect' => $this->expect($t),
         };
@@ -181,6 +182,17 @@ final class BwlParser
         }
 
         return $out;
+    }
+
+    /** @return array{method: string, path: string, body: array<string, string>} */
+    private function call(array &$t, string $form): array
+    {
+        $method = strtoupper($this->word($t, 'the method', $form));
+        if (! in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+            throw new \InvalidArgumentException("\"{$method}\" is not a request method. The form is: {$form}");
+        }
+
+        return ['method' => $method, 'path' => $this->path($this->word($t, 'the path', $form), $form), 'body' => $this->params($t, $form)];
     }
 
     /** @return array{op: string, params: array<string, string>} */

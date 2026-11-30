@@ -20,13 +20,17 @@ class QaWalkScript extends Model
 
     protected $table = 'qa_walk_scripts';
 
-    protected $fillable = ['unit_key', 'fingerprint', 'script', 'source', 'needs_review', 'written_by'];
+    protected $fillable = ['unit_key', 'fingerprint', 'engine', 'script', 'source', 'needs_review', 'written_by'];
 
     protected $casts = ['needs_review' => 'boolean'];
 
-    /** The newest script for this check's current spec, or null. */
-    public static function current(QaUnit $check): ?self
+    /**
+     * The newest script for this check's current spec on this engine, or null. A tab walk clicks what a person sees; a
+     * server walk calls the same routes (`call`), so each engine has its own script.
+     */
+    public static function current(QaUnit $check, string $engine = QaWalk::ENGINE_TAB): ?self
     {
-        return self::query()->where('unit_key', $check->key)->where('fingerprint', (string) $check->fingerprint)->latest()->first();
+        return self::query()->where('unit_key', $check->key)->where('fingerprint', (string) $check->fingerprint)
+            ->where(fn ($q) => $q->where('engine', $engine)->orWhereNull('engine'))->latest()->first();
     }
 }

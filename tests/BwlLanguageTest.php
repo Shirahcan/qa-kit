@@ -109,4 +109,16 @@ BWL;
         }
         $this->assertStringContainsString('pay with server pay', $spec);
     }
+
+    public function test_a_server_walk_calls_routes_as_the_person(): void
+    {
+        $script = (new BwlAnalyzer)->check("as maria@example.com
+call POST /api/v1/client/cases/{case}/journey/instalment-unlock-request reason=\"Two payments help\"", ['case'], 'api');
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $this->assertSame([], $script->problems);
+        $step = $script->toArray()['steps'][1];
+        $this->assertSame('server', $step['engine']);
+        $this->assertSame(['method' => 'POST', 'path' => '/api/v1/client/cases/{case}/journey/instalment-unlock-request', 'body' => ['reason' => 'Two payments help']], $step['args']);
+    }
 }

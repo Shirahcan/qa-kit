@@ -81,6 +81,12 @@
       "args": [{"name": "name", "type": "name"}, {"name": "value", "type": "text"}],
       "says": "Remember a value for later steps as {name}: the id in the current page's path (save case = path:2), or plain words."
     },
+    "call": {
+      "kind": "action", "engine": "server",
+      "form": "call <METHOD> <path> key=value ...",
+      "args": [{"name": "method", "type": "method"}, {"name": "path", "type": "path"}, {"name": "body", "type": "params"}],
+      "says": "Press a button the way the server sees it: call one of the product's own API routes AS the current person (after as), with these fields. Use it in a walk that runs on the server; in the tab, click instead."
+    },
     "server": {
       "kind": "action", "engine": "server",
       "form": "server <op> key=value ...",
@@ -96,7 +102,7 @@
   },
   "server_ops": {
     "make": {"says": "Make test data through a test-data operation and save what it made: server make create_test_case as=case package=\"study permit\" family=spouse. The op's own params follow.", "params": ["as"]},
-    "pay": {"says": "Pay what the person in front of the case owes now, through the payments service's test path: server pay case={case}.", "params": ["case"]},
+    "pay": {"says": "Pay the case's payment step as its client, through the payments service's test path (a Stripe test card): server pay case={case}. Pass the client's choice the way the page does, e.g. scenario_key=inst_2 for two payments or coupon_code=X; what=balance pays a due instalment instead of the journey step.", "params": ["case"]},
     "run": {"says": "Run a scheduled check now: server run instalments:advance (optionally case={case}).", "params": ["command"]},
     "shift_dates": {"says": "Move every date on a test case: server shift_dates case={case} days=-27.", "params": ["case", "days"]},
     "simulate": {"says": "Something from outside: server simulate case={case} event=card_declined | insufficient_funds | client_replies | ircc_letter_arrives.", "params": ["case", "event"]}
