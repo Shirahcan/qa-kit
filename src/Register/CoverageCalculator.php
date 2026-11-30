@@ -22,7 +22,7 @@ class CoverageCalculator
             throw new RegisterRefused("Nothing called {$key} is in the register.");
         }
         $atomics = $unit->atomics()->whereNull('qa_units.retired_at')->whereNull('qa_units.excluded_reason')
-            ->when($phase === QaRun::PHASE_UX, fn ($q) => $q->whereIn('qa_units.kind', Phases::uxKinds()));
+            ->when($phase === QaRun::PHASE_UX, fn ($q) => Phases::whereUx($q));
         $total = (clone $atomics)->count();
         $covered = (clone $atomics)->whereIn('qa_units.key', fn ($q) => $q->select('unit_key')->from('qa_coverage')->where('phase', $phase)->where('stale', false))->count();
         $uncovered = (clone $atomics)->whereNotIn('qa_units.key', fn ($q) => $q->select('unit_key')->from('qa_coverage')->where('phase', $phase)->where('stale', false))

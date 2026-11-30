@@ -12,9 +12,9 @@ return [
         'refusal_middleware' => ['role', 'permission', 'admin'],
     ],
 
-    // The unit kinds a PERSON sees, which go through UI/UX testing after developer testing (the non-technical group).
-    // Every other kind (API actions, jobs, switches...) is done once the developers pass it.
-    'ux_kinds' => ['page', 'step', 'email'],
+    // The PART kinds a person sees (a page, a journey step, an email): they and every check inside them go through UI/UX
+    // testing after developer testing (the non-technical group). Everything else is done once the developers pass it.
+    'ux_kinds' => ['page', 'journey_step', 'email'],
 
     // Where the frontend build publishes its page manifest (read over HTTP at extract time, never from disk).
     'page_manifest_url' => env('QA_KIT_PAGE_MANIFEST_URL'),

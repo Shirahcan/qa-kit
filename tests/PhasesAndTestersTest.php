@@ -43,7 +43,7 @@ class PhasesAndTestersTest extends RegisterTestCase
         $u = fn (array $a) => QaUnit::create($a + ['source' => 'x', 'fingerprint' => 'f', 'feature_key' => 'feature:notes']);
         QaUnit::create(['key' => 'feature:notes', 'level' => 'feature', 'kind' => 'feature', 'source' => 'areas', 'title' => 'Notes', 'fingerprint' => 'f']);
         $u(['key' => 'page:/notes', 'level' => 'unit', 'kind' => 'page', 'title' => 'Notes page', 'parent_key' => 'feature:notes']);
-        $u(['key' => 'page:/notes#state:empty', 'level' => 'atomic', 'kind' => 'page', 'title' => 'Empty', 'parent_key' => 'page:/notes']);
+        $u(['key' => 'page:/notes#state:empty', 'level' => 'atomic', 'kind' => 'page_state', 'title' => 'Empty', 'parent_key' => 'page:/notes']);
         $u(['key' => 'route:POST notes', 'level' => 'unit', 'kind' => 'route', 'title' => 'Save a note', 'parent_key' => 'feature:notes']);
         $u(['key' => 'route:POST notes#refuse:422', 'level' => 'atomic', 'kind' => 'route', 'title' => '422', 'parent_key' => 'route:POST notes']);
     }

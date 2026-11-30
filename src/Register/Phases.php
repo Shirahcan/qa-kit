@@ -2,13 +2,19 @@
 
 namespace Shirahcan\QaKit\Register;
 
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Shirahcan\QaKit\Models\QaUnit;
 
 /**
  * The two testing phases. DEVELOPER testing covers every check; UI/UX testing (the non-technical group) covers only the
- * checks a person sees, the unit kinds in `qa-kit.ux_kinds`, and only after the developers passed them. One place
- * decides which checks belong to UI/UX, so claims, runs, coverage and "what should I test" never disagree.
+ * checks a person sees, and only after the developers passed them. One place decides which checks belong to UI/UX, so
+ * claims, runs, coverage and "what should I test" never disagree.
+ *
+ * `qa-kit.ux_kinds` names PART kinds (a page, a journey step, an email). A check belongs to UI/UX when its part is one
+ * of them: a page's states and roles, a step's states and signers, an email's variables. A check's own kind
+ * (`page_state`, `email_variable`) is not what decides it.
  */
 final class Phases
 {
@@ -18,15 +24,30 @@ final class Phases
         return array_values((array) config('qa-kit.ux_kinds', []));
     }
 
-    /** Whether a unit (or anything inside a suite or feature) has checks for UI/UX testing. */
+    /**
+     * Narrows a qa_units query to the units and checks a person sees: a unit whose kind is a UI/UX kind, or a check whose
+     * part's is.
+     */
+    public static function whereUx(EloquentBuilder|QueryBuilder $q, string $table = 'qa_units'): EloquentBuilder|QueryBuilder
+    {
+        $kinds = self::uxKinds();
+
+        return $q->where(fn ($w) => $w->whereIn("{$table}.kind", $kinds)
+            ->orWhereIn("{$table}.parent_key", DB::table('qa_units as ux_part')->whereIn('ux_part.kind', $kinds)->select('ux_part.key')));
+    }
+
+    /** Whether a unit (or anything inside an area or feature) has checks for UI/UX testing. */
     public static function hasUx(QaUnit $unit): bool
     {
         if (in_array($unit->kind, self::uxKinds(), true)) {
             return true;
         }
+        if ($unit->level === QaUnit::LEVEL_ATOMIC) {
+            return $unit->parent_key !== null && QaUnit::query()->where('key', $unit->parent_key)->whereIn('kind', self::uxKinds())->exists();
+        }
 
         return in_array($unit->level, [QaUnit::LEVEL_SUITE, QaUnit::LEVEL_FEATURE], true)
-            && $unit->atomics()->whereIn('qa_units.kind', self::uxKinds())->exists();
+            && self::whereUx($unit->atomics())->exists();
     }
 
     /**
@@ -39,7 +60,7 @@ final class Phases
             return [];
         }
 
-        return QaUnit::query()->whereIn('key', $keys)->whereIn('kind', self::uxKinds())->orderBy('key')->pluck('key')->all();
+        return self::whereUx(QaUnit::query()->whereIn('qa_units.key', $keys))->orderBy('qa_units.key')->pluck('qa_units.key')->all();
     }
 
     /**
