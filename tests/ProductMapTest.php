@@ -167,6 +167,13 @@ class ProductMapTest extends RegisterTestCase
         $this->assertSame('suite:unmapped', QaUnit::query()->where('key', 'feature:old.pages')->value('parent_key'));
     }
 
+    public function test_a_cover_matches_any_parameter_name(): void
+    {
+        $this->assertSame('api/v1/consultant/cases/{}/lmia/{}', AreaMapper::anyParam('api/v1/consultant/cases/{case}/lmia/{lmiaId}'));
+        $this->assertSame('/client/cases/[]/journey', AreaMapper::anyParam('/client/cases/[id]/journey'));
+        $this->assertSame('page:/client/cases/[]', AreaMapper::anyParam('page:/client/cases/[caseId]'));
+    }
+
     public function test_a_map_node_needs_a_description_and_a_known_audience(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -107,13 +107,24 @@ class AreaMapper
     {
         $detail = (array) $unit->detail;
 
+        $pattern = self::anyParam($rule->pattern);
+
         return match ($rule->match_type) {
-            QaAreaRule::MATCH_ROUTE_PREFIX => isset($detail['uri']) && str_starts_with((string) $detail['uri'], $rule->pattern),
-            QaAreaRule::MATCH_PAGE_PREFIX => isset($detail['route']) && str_starts_with((string) $detail['route'], $rule->pattern),
+            QaAreaRule::MATCH_ROUTE_PREFIX => isset($detail['uri']) && str_starts_with(self::anyParam((string) $detail['uri']), $pattern),
+            QaAreaRule::MATCH_PAGE_PREFIX => isset($detail['route']) && str_starts_with(self::anyParam((string) $detail['route']), $pattern),
             QaAreaRule::MATCH_SOURCE => $unit->source === $rule->pattern,
-            QaAreaRule::MATCH_KEY_PREFIX => str_starts_with($unit->key, $rule->pattern),
+            QaAreaRule::MATCH_KEY_PREFIX => str_starts_with(self::anyParam($unit->key), $pattern),
             default => false,
         };
+    }
+
+    /**
+     * Paths name their parameters differently (`{case}`, `{caseId}`, `[id]`), so a rule compares them with every
+     * parameter blanked: `api/v1/consultant/cases/{}/lmia` and `/client/cases/[]/journey` match any name (v0.7.2).
+     */
+    public static function anyParam(string $path): string
+    {
+        return (string) preg_replace(['/\{[^}\/]*\}/', '/\[[^\]\/]*\]/'], ['{}', '[]'], $path);
     }
 
     /** A live feature some other writer owns (the product map, or an admin): the mapper files units under it only. */
