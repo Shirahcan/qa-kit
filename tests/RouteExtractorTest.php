@@ -63,6 +63,18 @@ class RouteExtractorTest extends RegisterTestCase
         $this->assertNotContains($note.'#role:consultant:denied', $keys);
     }
 
+    public function test_an_ignored_prefix_never_reaches_the_catalog(): void
+    {
+        config()->set('qa-kit.routes.ignore_prefixes', ['api/v1/cases/']);
+        $keys = [];
+        foreach (app(RouteExtractor::class)->extract() as $u) {
+            $keys[] = $u->key;
+        }
+
+        $this->assertNotContains('route:POST api/v1/cases/{caseId}/messages', $keys);
+        $this->assertContains('route:POST api/v1/client/cases/{caseId}/notes', $keys);
+    }
+
     public function test_match_finds_a_route_from_its_concrete_path(): void
     {
         $catalog = app(RouteCatalog::class);

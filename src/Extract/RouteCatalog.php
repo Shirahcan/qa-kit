@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
  * Config `qa-kit.routes`:
  * - `groups`: role => that role's own URI prefix (e.g. `client` => `api/v1/client/`);
  * - `shared_prefixes`: prefixes every signed-in person calls (group `shared`);
+ * - `ignore_prefixes`: prefixes no person calls (a provider's webhook, a machine callback), never in the catalog;
  * - `refusal_middleware`: middleware names that can refuse with 403 (role, permission, a case-access check).
  *
  * Each action carries its method, URI with `{placeholders}`, route name, a summary (the controller method's docblock,
@@ -112,6 +113,11 @@ class RouteCatalog
 
     public function groupOf(string $uri): ?string
     {
+        foreach ((array) config('qa-kit.routes.ignore_prefixes', []) as $prefix) {
+            if (str_starts_with($uri, $prefix)) {
+                return null;
+            }
+        }
         foreach ($this->groups as $role => $prefix) {
             if (str_starts_with($uri, $prefix)) {
                 return $role;

@@ -12,6 +12,8 @@ return [
         'refusal_middleware' => ['role', 'permission', 'admin'],
         // Roles a `role:` middleware always lets through (a product's global admin): never "denied" by it.
         'superuser_roles' => [],
+        // Prefixes no person calls (webhooks, machine callbacks): never in the catalog, even under a shared prefix.
+        'ignore_prefixes' => [],
     ],
 
     // The PART kinds a person sees (a page, a journey step, an email): they and every check inside them go through UI/UX
