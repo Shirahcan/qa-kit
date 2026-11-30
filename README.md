@@ -31,9 +31,13 @@ else reads it and nothing restates it.
 | `Bwl\BwlParser` | Reads a script into `BwlStep`s; a line it cannot read is a located `BwlProblem` (never an exception) |
 | `Bwl\BwlAnalyzer` | What the script means: every `{name}` saved before it is read, server ops known and complete, tab-only steps noted on the api engine |
 | `Bwl\BwlSpec` | The language as taught to the model that writes a walk, derived from verbs.json |
-| `Models\QaWalkScript` | The script for one check's spec (its fingerprint): written once, replayed with no AI; `needs_review` after a repair |
+| `Models\QaWalkScript` | The script for one check's spec (its fingerprint) and engine: written once, replayed with no AI; `needs_review` after a repair; `retire()` when the script itself was wrong, so it is never replayed and `lastRetired()` tells the next write what to repair (v0.9.2) |
 | `Models\QaWalk` | One run: cursor, status, saved values, who it acts as. `liveInTabFor()` is what a tab resumes on every page load; `record()` only accepts the step at the cursor (a stale tab cannot overwrite a later one) |
 | `Models\QaWalkStep` | What one step did (passed, failed, not_checked, skipped) with its evidence |
 
 A walk on the server that could not check its tab-only steps ends `partial`, never `passed`. Migration
-`2026_12_03_000000_create_qa_walk_tables` creates three tables and changes nothing else.
+`2026_12_03_000000_create_qa_walk_tables` creates three tables and changes nothing else; `2026_12_04` adds `engine` and
+`2026_12_05` adds `retired_at` + `retired_because` to `qa_walk_scripts` (nullable, additive).
+
+`save` keeps an id the product made (v0.9.2): `save request = "record:Model.field where k=v"` (the newest match) or
+`save request = "response:data.id"` (the last call's answer). The host product evaluates both on the server.

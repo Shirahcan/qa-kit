@@ -121,4 +121,21 @@ call POST /api/v1/client/cases/{case}/journey/instalment-unlock-request reason=\
         $this->assertSame('server', $step['engine']);
         $this->assertSame(['method' => 'POST', 'path' => '/api/v1/client/cases/{case}/journey/instalment-unlock-request', 'body' => ['reason' => 'Two payments help']], $step['args']);
     }
+    public function test_a_walk_saves_an_id_the_product_made_from_a_record_or_the_last_answer(): void
+    {
+        $script = (new BwlAnalyzer)->check(implode("\n", [
+            'server make create_test_case client=maria@example.com package="study permit" as=case',
+            'save request = "record:InstalmentUnlockRequest.id where case_id={case} status=pending"',
+            'save payment = "response:data.id"',
+            'call POST /api/v1/admin/finance/instalment-unlock-requests/{request}/approve',
+        ]), [], 'api');
+
+        $this->assertTrue($script->ok(), implode(' ', array_map(fn ($p) => $p->message, $script->problems)));
+        $this->assertSame('record:InstalmentUnlockRequest.id where case_id={case} status=pending', $script->toArray()['steps'][1]['args']['value']);
+
+        // The {case} inside the quote is a read like any other: it must be saved first.
+        $early = (new BwlAnalyzer)->check('save request = "record:InstalmentUnlockRequest.id where case_id={case}"', [], 'api');
+        $this->assertFalse($early->ok());
+        $this->assertStringContainsString('{case} is read before anything saved it', $early->problems[0]->message);
+    }
 }

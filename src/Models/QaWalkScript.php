@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * The BWL script for one behaviour check's spec (its unit fingerprint): written once (by Porter, or by a person), then
  * replayed with no AI. A spec that changes has a new fingerprint, so its old script is simply never picked again.
- * A script Porter repaired after a target stopped resolving is marked `needs_review`.
+ * A script Porter repaired after a target stopped resolving is marked `needs_review`. A script that was itself wrong (a
+ * step the walk tooling refused) is retired: never picked again, and the next write is told why ({@see self::lastRetired()}).
  */
 class QaWalkScript extends Model
 {
@@ -20,9 +21,9 @@ class QaWalkScript extends Model
 
     protected $table = 'qa_walk_scripts';
 
-    protected $fillable = ['unit_key', 'fingerprint', 'engine', 'script', 'source', 'needs_review', 'written_by'];
+    protected $fillable = ['unit_key', 'fingerprint', 'engine', 'script', 'source', 'needs_review', 'written_by', 'retired_at', 'retired_because'];
 
-    protected $casts = ['needs_review' => 'boolean'];
+    protected $casts = ['needs_review' => 'boolean', 'retired_at' => 'datetime'];
 
     /**
      * The newest script for this check's current spec on this engine, or null. A tab walk clicks what a person sees; a
@@ -31,6 +32,19 @@ class QaWalkScript extends Model
     public static function current(QaUnit $check, string $engine = QaWalk::ENGINE_TAB): ?self
     {
         return self::query()->where('unit_key', $check->key)->where('fingerprint', (string) $check->fingerprint)
-            ->where(fn ($q) => $q->where('engine', $engine)->orWhereNull('engine'))->latest()->first();
+            ->where(fn ($q) => $q->where('engine', $engine)->orWhereNull('engine'))->whereNull('retired_at')->latest()->first();
+    }
+
+    /** The script most recently retired for this check's spec on this engine: what the next write repairs. */
+    public static function lastRetired(QaUnit $check, string $engine = QaWalk::ENGINE_TAB): ?self
+    {
+        return self::query()->where('unit_key', $check->key)->where('fingerprint', (string) $check->fingerprint)
+            ->where(fn ($q) => $q->where('engine', $engine)->orWhereNull('engine'))->whereNotNull('retired_at')->latest('retired_at')->first();
+    }
+
+    /** Never replay this script again; $because (line and reason) is what the next write is told to repair. */
+    public function retire(string $because): void
+    {
+        $this->forceFill(['retired_at' => now(), 'retired_because' => mb_substr($because, 0, 2000)])->save();
     }
 }

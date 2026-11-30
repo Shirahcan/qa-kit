@@ -86,4 +86,16 @@ class WalksTest extends RegisterTestCase
         $check->forceFill(['fingerprint' => 'fp2'])->save();
         $this->assertNull(QaWalkScript::current($check->fresh()));
     }
+    public function test_a_retired_script_is_never_replayed_and_says_what_the_next_write_must_repair(): void
+    {
+        $check = QaUnit::create(['key' => 'behaviour:f#r', 'level' => 'atomic', 'kind' => QaUnit::KIND_BEHAVIOUR, 'source' => 'behaviour',
+            'title' => 'Retired', 'fingerprint' => 'fp-r']);
+        $script = QaWalkScript::create(['unit_key' => $check->key, 'fingerprint' => 'fp-r', 'engine' => 'api', 'script' => 'as maria@example.com', 'source' => 'porter']);
+        $this->assertSame($script->id, QaWalkScript::current($check, 'api')?->id);
+
+        $script->retire('line 3: advance_test_case made nothing to remember as {case}.');
+
+        $this->assertNull(QaWalkScript::current($check, 'api'));
+        $this->assertSame('line 3: advance_test_case made nothing to remember as {case}.', QaWalkScript::lastRetired($check, 'api')?->retired_because);
+    }
 }
