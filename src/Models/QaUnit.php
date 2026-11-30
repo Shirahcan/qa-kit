@@ -36,14 +36,20 @@ class QaUnit extends Model
     protected $fillable = [
         'key', 'parent_key', 'level', 'kind', 'source', 'title', 'detail', 'fingerprint',
         'suite_key', 'feature_key', 'excluded_reason', 'retired_at',
-        'description', 'audiences', 'edited_fields', 'edited_by', 'edited_at',
+        'description', 'audiences', 'edited_fields', 'edited_by', 'edited_at', 'spec', 'builds_on',
     ];
+
+    /** A check that says what a feature must DO (v0.8.0): it carries a spec and may build on other checks. */
+    public const KIND_BEHAVIOUR = 'behaviour';
+
+    /** What a behaviour check's expectations can be about; a runner knows how to check each. */
+    public const EXPECT_KINDS = ['http', 'record', 'notification', 'email', 'banner', 'visible', 'toast', 'console'];
 
     /** Who a node is for. A map node names one or more; a code unit inherits its feature's. */
     public const AUDIENCES = ['client', 'consultant', 'employer', 'admin', 'partner', 'co_counsel', 'sponsor', 'guest'];
 
     /** The fields an admin can edit; an edited one is never overwritten by an extract. */
-    public const EDITABLE = ['title', 'description', 'audiences', 'parent_key'];
+    public const EDITABLE = ['title', 'description', 'audiences', 'parent_key', 'spec', 'builds_on'];
 
     protected $casts = [
         'detail' => 'array',
@@ -51,7 +57,14 @@ class QaUnit extends Model
         'audiences' => 'array',
         'edited_fields' => 'array',
         'edited_at' => 'datetime',
+        'spec' => 'array',
+        'builds_on' => 'array',
     ];
+
+    public function isBehaviour(): bool
+    {
+        return $this->kind === self::KIND_BEHAVIOUR;
+    }
 
     public function scopeLive(Builder $q): Builder
     {

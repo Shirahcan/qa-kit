@@ -20,6 +20,10 @@ final class ExtractedUnit
         public readonly ?string $description = null,
         /** @var list<string> who it is for (QaUnit::AUDIENCES); empty inherits the feature's */
         public readonly array $audiences = [],
+        /** @var ?array<string, mixed> a behaviour check's spec: start, where, do, expect, variant (v0.8.0) */
+        public readonly ?array $spec = null,
+        /** @var list<string> the checks this one builds on (their keys) */
+        public readonly array $buildsOn = [],
     ) {
         if (! in_array($level, [QaUnit::LEVEL_UNIT, QaUnit::LEVEL_ATOMIC], true)) {
             throw new \InvalidArgumentException("An extractor yields units and atomic units, not {$level} ({$key}); suites and features come from the area rules.");
@@ -44,7 +48,21 @@ final class ExtractedUnit
     public function described(?string $description, array $audiences = []): self
     {
         return new self($this->key, $this->level, $this->kind, $this->title, $this->parentKey, $this->detail, $this->excludedReason,
-            $description !== null && trim($description) !== '' ? trim($description) : null, array_values(array_unique($audiences)));
+            $description !== null && trim($description) !== '' ? trim($description) : null, array_values(array_unique($audiences)),
+            $this->spec, $this->buildsOn);
+    }
+
+    /**
+     * A behaviour check: what it starts from, where it happens, what is done and what to expect, and the checks it
+     * builds on. Unlike wording, the spec IS what is tested, so changing it changes the fingerprint (old passes go stale).
+     *
+     * @param  array<string, mixed>  $spec
+     * @param  list<string>  $buildsOn
+     */
+    public function specified(array $spec, array $buildsOn = []): self
+    {
+        return new self($this->key, $this->level, $this->kind, $this->title, $this->parentKey, $this->detail, $this->excludedReason,
+            $this->description, $this->audiences, $spec, array_values(array_unique($buildsOn)));
     }
 
     /**
@@ -53,7 +71,12 @@ final class ExtractedUnit
      */
     public function fingerprint(): string
     {
-        return hash('sha256', $this->kind."\n".json_encode($this->detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $facts = $this->kind."\n".json_encode($this->detail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($this->spec !== null) {
+            $facts .= "\n".json_encode([$this->spec, $this->buildsOn], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        return hash('sha256', $facts);
     }
 
     /** The v0.6.1-and-earlier fingerprint (title + detail): a row still carrying it is unchanged when only its title moved. */

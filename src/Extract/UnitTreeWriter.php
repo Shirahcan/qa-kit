@@ -48,6 +48,7 @@ class UnitTreeWriter
                     'title' => mb_substr($u->title, 0, 300), 'detail' => $u->detail, 'fingerprint' => $fingerprint,
                     'excluded_reason' => $u->excludedReason,
                     'description' => $u->description, 'audiences' => $u->audiences === [] ? null : $u->audiences,
+                    'spec' => $u->spec, 'builds_on' => $u->buildsOn === [] ? null : $u->buildsOn,
                 ];
                 if ($row === null) {
                     QaUnit::create($attrs + ['key' => $key]);
