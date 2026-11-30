@@ -12,7 +12,7 @@ class ScenarioVersionsTest extends RegisterTestCase
         $this->assertSame(['role' => 'client', 'routes' => ['/a']], $s->fresh()->meta);
     }
 
-    public functiontest_each_revision_is_a_new_version_with_its_own_units(): void
+    public function test_each_revision_is_a_new_version_with_its_own_units(): void
     {
         $s = QaScenario::create(['key' => 'ADM-PEOPLE-001', 'title' => 'Find a person', 'status' => QaScenario::STATUS_APPROVED, 'origin' => QaScenario::ORIGIN_IMPORTED]);
 
