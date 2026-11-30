@@ -144,4 +144,18 @@ save request = record:InstalmentUnlockRequest.id where case_id={case}", [], 'api
         $this->assertFalse($early->ok());
         $this->assertStringContainsString('{case} is read before anything saved it', $early->problems[0]->message);
     }
+    public function test_who_must_be_an_email_a_saved_name_or_every_admin(): void
+    {
+        $script = (new BwlAnalyzer)->check(implode("\n", [
+            'as client',
+            'expect notification to=consultant event="request"',
+            'expect email to=admins template=x',
+            'as maria@example.com',
+            'expect email to={me} template=x',
+        ]), ['me'], 'api');
+
+        $errors = array_values(array_filter($script->problems, fn ($p) => $p->severity === 'error'));
+        $this->assertSame([1, 2], array_map(fn ($p) => $p->line, $errors));
+        $this->assertStringContainsString('"client" is nobody', $errors[0]->message);
+    }
 }

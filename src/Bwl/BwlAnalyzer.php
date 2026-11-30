@@ -27,6 +27,17 @@ final class BwlAnalyzer
             if ($step->verb === 'save') {
                 $known[$step->args['name']] = true;
             }
+            // Who: an email, a saved name ({client}), or (who is told) every admin. A role word or a placeholder names
+            // nobody the server can find (v0.9.5).
+            $who = match (true) {
+                $step->verb === 'as' => [(string) ($step->args['person'] ?? ''), false],
+                $step->verb === 'expect' && in_array($step->args['what'] ?? null, ['email', 'no_email', 'notification'], true)
+                    => [(string) ($step->args['params']['to'] ?? ''), true],
+                default => null,
+            };
+            if ($who !== null && $who[0] !== '' && ! $this->namesSomeone($who[0], $who[1])) {
+                $problems[] = new BwlProblem($step->line, "\"{$who[0]}\" is nobody: say who by their email or a saved name ({client}, {me})".($who[1] ? ', or to=admins for every admin.' : '.'));
+            }
             if ($step->verb === 'server') {
                 $op = (string) $step->args['op'];
                 if (! isset($ops[$op])) {
@@ -56,6 +67,11 @@ final class BwlAnalyzer
     public function check(string $source, array $given = [], string $engine = 'tab'): BwlScript
     {
         return $this->analyze((new BwlParser)->parse($source), $given, $engine);
+    }
+
+    private function namesSomeone(string $who, bool $mayBeAdmins): bool
+    {
+        return str_contains($who, '@') || preg_match('/^\{[a-z][a-z0-9_]*\}$/', $who) === 1 || ($mayBeAdmins && $who === 'admins');
     }
 
     /**
