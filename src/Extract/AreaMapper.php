@@ -142,6 +142,10 @@ class AreaMapper
     private function node(string $key, string $level, ?string $parent, string $title, string $suite, ?string $feature): void
     {
         $row = QaUnit::query()->where('key', $key)->first();
+        if ($row !== null && $row->source !== 'areas') {
+            // The product map (or an admin) owns this node's words: a fallback rule only files units under it.
+            return;
+        }
         $attrs = ['level' => $level, 'parent_key' => $parent, 'kind' => $level, 'source' => 'areas', 'title' => $title,
             'fingerprint' => hash('sha256', $title), 'suite_key' => $suite, 'feature_key' => $feature, 'retired_at' => null];
         $row ? $row->fill($attrs)->save() : QaUnit::create($attrs + ['key' => $key]);

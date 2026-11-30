@@ -151,6 +151,22 @@ class ProductMapTest extends RegisterTestCase
         }
     }
 
+    public function test_a_fallback_rule_files_under_a_map_area_without_rewording_it(): void
+    {
+        app(MapWriter::class)->write('map', array_merge($this->map(), [
+            new MapNode('suite:unmapped', QaUnit::LEVEL_SUITE, 'Not yet on the map', null, 'Code no map feature covers yet.', ['admin']),
+        ]));
+        app(UnitTreeWriter::class)->write($this->code());
+        QaAreaRule::create(['match_type' => QaAreaRule::MATCH_SOURCE, 'pattern' => 'pages', 'suite_key' => 'suite:unmapped',
+            'suite_title' => 'Something else', 'feature_key' => 'feature:old.pages', 'feature_title' => 'Old pages', 'position' => 900]);
+        app(AreaMapper::class)->map();
+
+        $area = QaUnit::query()->where('key', 'suite:unmapped')->first();
+        $this->assertSame('Not yet on the map', $area->title);
+        $this->assertSame('map', $area->source);
+        $this->assertSame('suite:unmapped', QaUnit::query()->where('key', 'feature:old.pages')->value('parent_key'));
+    }
+
     public function test_a_map_node_needs_a_description_and_a_known_audience(): void
     {
         $this->expectException(\InvalidArgumentException::class);
