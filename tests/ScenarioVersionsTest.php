@@ -6,7 +6,13 @@ use Shirahcan\QaKit\Models\QaScenario;
 
 class ScenarioVersionsTest extends RegisterTestCase
 {
-    public function test_each_revision_is_a_new_version_with_its_own_units(): void
+    public function test_a_scenario_keeps_its_meta(): void
+    {
+        $s = QaScenario::create(['key' => 'M-001', 'title' => 'x', 'status' => 'draft', 'origin' => 'human', 'priority' => 'P2', 'meta' => ['role' => 'client', 'routes' => ['/a']]]);
+        $this->assertSame(['role' => 'client', 'routes' => ['/a']], $s->fresh()->meta);
+    }
+
+    public functiontest_each_revision_is_a_new_version_with_its_own_units(): void
     {
         $s = QaScenario::create(['key' => 'ADM-PEOPLE-001', 'title' => 'Find a person', 'status' => QaScenario::STATUS_APPROVED, 'origin' => QaScenario::ORIGIN_IMPORTED]);
 

@@ -34,9 +34,9 @@ class QaScenario extends Model
 
     protected $table = 'qa_scenarios';
 
-    protected $fillable = ['key', 'title', 'status', 'origin', 'priority', 'current_version_id', 'needs_review', 'drafting_pending', 'drafting_error'];
+    protected $fillable = ['key', 'title', 'status', 'origin', 'priority', 'meta', 'current_version_id', 'needs_review', 'drafting_pending', 'drafting_error'];
 
-    protected $casts = ['needs_review' => 'boolean', 'drafting_pending' => 'boolean'];
+    protected $casts = ['meta' => 'array', 'needs_review' => 'boolean', 'drafting_pending' => 'boolean'];
 
     public function versions(): HasMany
     {
