@@ -110,12 +110,25 @@ class AreaMapper
         $pattern = self::anyParam($rule->pattern);
 
         return match ($rule->match_type) {
-            QaAreaRule::MATCH_ROUTE_PREFIX => isset($detail['uri']) && str_starts_with(self::anyParam((string) $detail['uri']), $pattern),
-            QaAreaRule::MATCH_PAGE_PREFIX => isset($detail['route']) && str_starts_with(self::anyParam((string) $detail['route']), $pattern),
+            QaAreaRule::MATCH_ROUTE_PREFIX => isset($detail['uri']) && self::underPath(self::anyParam((string) $detail['uri']), $pattern),
+            QaAreaRule::MATCH_PAGE_PREFIX => isset($detail['route']) && self::underPath(self::anyParam((string) $detail['route']), $pattern),
             QaAreaRule::MATCH_SOURCE => $unit->source === $rule->pattern,
             QaAreaRule::MATCH_KEY_PREFIX => str_starts_with(self::anyParam($unit->key), $pattern),
             default => false,
         };
+    }
+
+    /**
+     * A path is under a pattern when it IS the pattern or continues it with a `/`: `/c` covers `/c/x` but never `/client`,
+     * and `api/.../lmia` never takes `api/.../lmia-tracker` (v0.7.3). A pattern ending in `/` keeps meaning "below this".
+     */
+    public static function underPath(string $path, string $pattern): bool
+    {
+        if ($pattern === '' || str_ends_with($pattern, '/')) {
+            return str_starts_with($path, $pattern);
+        }
+
+        return $path === $pattern || str_starts_with($path, $pattern.'/');
     }
 
     /**

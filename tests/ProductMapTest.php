@@ -172,6 +172,11 @@ class ProductMapTest extends RegisterTestCase
         $this->assertSame('api/v1/consultant/cases/{}/lmia/{}', AreaMapper::anyParam('api/v1/consultant/cases/{case}/lmia/{lmiaId}'));
         $this->assertSame('/client/cases/[]/journey', AreaMapper::anyParam('/client/cases/[id]/journey'));
         $this->assertSame('page:/client/cases/[]', AreaMapper::anyParam('page:/client/cases/[caseId]'));
+        $this->assertTrue(AreaMapper::underPath('/c/abc', '/c'));
+        $this->assertTrue(AreaMapper::underPath('/c', '/c'));
+        $this->assertFalse(AreaMapper::underPath('/client/cases', '/c'));
+        $this->assertFalse(AreaMapper::underPath('api/v1/cases/{}/lmia-tracker', 'api/v1/cases/{}/lmia'));
+        $this->assertTrue(AreaMapper::underPath('api/v1/client/cases/x', 'api/v1/client/'));
     }
 
     public function test_a_map_node_needs_a_description_and_a_known_audience(): void
