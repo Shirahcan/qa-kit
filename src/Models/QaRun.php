@@ -13,6 +13,14 @@ class QaRun extends Model
 {
     use HasUuids;
 
+    /** Developer testing: every unit. */
+    public const PHASE_DEV = 'dev';
+
+    /** UI/UX testing by the non-technical group: what a person sees, after the developers passed it. */
+    public const PHASE_UX = 'ux';
+
+    public const PHASES = [self::PHASE_DEV, self::PHASE_UX];
+
     public const RUNNER_HUMAN = 'human';
 
     public const RUNNER_PORTER_BROWSER = 'porter_browser';
@@ -27,7 +35,7 @@ class QaRun extends Model
 
     protected $table = 'qa_runs';
 
-    protected $fillable = ['scenario_version_id', 'tester_user_id', 'runner', 'setup', 'commit', 'started_at', 'finished_at', 'verdict', 'notes', 'finding_id'];
+    protected $fillable = ['scenario_version_id', 'tester_user_id', 'phase', 'runner', 'setup', 'commit', 'started_at', 'finished_at', 'verdict', 'notes', 'finding_id'];
 
     protected $casts = ['setup' => 'array', 'started_at' => 'datetime', 'finished_at' => 'datetime'];
 

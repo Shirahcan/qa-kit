@@ -13,7 +13,7 @@ class QaClaim extends Model
 
     protected $table = 'qa_claims';
 
-    protected $fillable = ['unit_key', 'tester_user_id', 'claimed_at', 'expires_at', 'released_at'];
+    protected $fillable = ['unit_key', 'tester_user_id', 'phase', 'claimed_at', 'expires_at', 'released_at'];
 
     protected $casts = ['claimed_at' => 'datetime', 'expires_at' => 'datetime', 'released_at' => 'datetime'];
 

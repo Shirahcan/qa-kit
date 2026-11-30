@@ -16,10 +16,21 @@ class RunService
 {
     public function __construct(private CommitProvider $commits) {}
 
-    public function start(QaScenario $scenario, string $testerId, array $setup = [], string $runner = QaRun::RUNNER_HUMAN): QaRun
+    public function start(QaScenario $scenario, string $testerId, array $setup = [], string $runner = QaRun::RUNNER_HUMAN, string $phase = QaRun::PHASE_DEV): QaRun
     {
         if ($scenario->current_version_id === null) {
             throw new RegisterRefused("{$scenario->key} has no steps yet, so it cannot be run.");
+        }
+        if ($phase === QaRun::PHASE_UX) {
+            // UI/UX testing starts only where the developers finished: every check in it that a person sees.
+            $keys = Phases::uxKeys($scenario->currentVersion->unitKeys());
+            if ($keys === []) {
+                throw new RegisterRefused("{$scenario->title} covers only technical checks, which the developers finish. There is nothing in it for UI/UX testing.");
+            }
+            $waiting = Phases::untested($keys, QaRun::PHASE_DEV);
+            if ($waiting !== []) {
+                throw new RegisterRefused('The developers have not passed '.count($waiting).' of its checks yet, so it is not ready for UI/UX testing.');
+            }
         }
         $open = QaRun::query()->open()->where('tester_user_id', $testerId)->first();
         if ($open !== null) {
@@ -28,7 +39,7 @@ class RunService
         }
 
         return QaRun::create([
-            'scenario_version_id' => $scenario->current_version_id, 'tester_user_id' => $testerId, 'runner' => $runner,
+            'scenario_version_id' => $scenario->current_version_id, 'tester_user_id' => $testerId, 'phase' => $phase, 'runner' => $runner,
             'setup' => $setup, 'commit' => $this->commits->commit(), 'started_at' => now(),
         ]);
     }
@@ -44,12 +55,16 @@ class RunService
         }
         $exercised = $run->exercisedKeys();
         $linked = $run->scenarioVersion->unitKeys();
+        $phase = (string) ($run->phase ?: QaRun::PHASE_DEV);
+        if ($phase === QaRun::PHASE_UX) {
+            $linked = Phases::uxKeys($linked); // a UI/UX pass covers only what a person sees
+        }
         $covered = $verdict === QaRun::PASSED ? array_values(array_intersect($exercised, $linked)) : [];
 
-        DB::transaction(function () use ($run, $verdict, $notes, $covered) {
+        DB::transaction(function () use ($run, $verdict, $notes, $covered, $phase) {
             $run->forceFill(['verdict' => $verdict, 'notes' => $notes, 'finished_at' => now()])->save();
             foreach ($covered as $key) {
-                QaCoverage::query()->updateOrCreate(['unit_key' => $key], ['last_passed_run_id' => $run->id, 'commit' => $run->commit, 'stale' => false]);
+                QaCoverage::query()->updateOrCreate(['unit_key' => $key, 'phase' => $phase], ['last_passed_run_id' => $run->id, 'commit' => $run->commit, 'stale' => false]);
             }
         });
 

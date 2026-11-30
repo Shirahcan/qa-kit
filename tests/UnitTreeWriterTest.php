@@ -52,7 +52,7 @@ class UnitTreeWriterTest extends RegisterTestCase
         QaCoverage::create(['unit_key' => 'route:POST x#field:email', 'stale' => false]);
         $changed = $writer->write($this->source($this->units('required|email')));
         $this->assertSame(1, $changed->total('changed'));
-        $this->assertTrue(QaCoverage::find('route:POST x#field:email')->stale, 'the code moved since it passed');
+        $this->assertTrue(QaCoverage::query()->where('unit_key', 'route:POST x#field:email')->where('phase', 'dev')->first()->stale, 'the code moved since it passed');
 
         $s = QaScenario::create(['key' => 'S', 'title' => 's', 'status' => 'approved', 'origin' => 'human']);
         $s->revise(['a'], ['b'], null, null, ['route:POST x#refuse:422']);

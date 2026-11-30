@@ -76,6 +76,8 @@ return new class extends Migration
                 $t->uuid('id')->primary();
                 $t->string('unit_key', 512)->index();
                 $t->string('tester_user_id', 64)->index();
+                // dev (developer testing) or ux (UI/UX testing by the non-technical group): a claim holds work in ONE phase
+                $t->string('phase', 8)->default('dev')->index();
                 $t->timestamp('claimed_at');
                 $t->timestamp('expires_at');
                 $t->timestamp('released_at')->nullable();
@@ -89,6 +91,7 @@ return new class extends Migration
                 $t->foreignUuid('scenario_version_id')->constrained('qa_scenario_versions')->cascadeOnDelete();
                 $t->string('tester_user_id', 64)->index();
                 $t->string('runner', 20)->default('human'); // human, porter_browser
+                $t->string('phase', 8)->default('dev')->index(); // dev or ux: the tester's group at the start
                 $t->json('setup')->nullable();
                 $t->string('commit', 40)->nullable();
                 $t->timestamp('started_at');
@@ -114,11 +117,27 @@ return new class extends Migration
         }
 
         if (! Schema::hasTable('qa_coverage')) {
+            // One row per atomic unit AND phase: a check passed by the developers is not yet passed in UI/UX testing.
             Schema::create('qa_coverage', function (Blueprint $t) {
-                $t->string('unit_key', 512)->primary();
+                $t->uuid('id')->primary();
+                $t->string('unit_key', 512);
+                $t->string('phase', 8)->default('dev');
+                $t->unique(['unit_key', 'phase']);
                 $t->uuid('last_passed_run_id')->nullable();
                 $t->string('commit', 40)->nullable();
                 $t->boolean('stale')->default(false);
+                $t->timestamps();
+            });
+        }
+
+        // Who tests, and in which group (one group each): developers test first, non-technical testers try what the
+        // developers passed. Added by an admin from the platform's admins.
+        if (! Schema::hasTable('qa_testers')) {
+            Schema::create('qa_testers', function (Blueprint $t) {
+                $t->uuid('id')->primary();
+                $t->string('user_id', 64)->unique();
+                $t->string('group', 20); // developer, non_technical
+                $t->string('added_by', 64)->nullable();
                 $t->timestamps();
             });
         }
@@ -140,7 +159,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['qa_area_rules', 'qa_coverage', 'qa_run_evidence', 'qa_runs', 'qa_claims', 'qa_scenario_units', 'qa_scenario_versions', 'qa_scenarios', 'qa_units'] as $table) {
+        foreach (['qa_area_rules', 'qa_testers', 'qa_coverage', 'qa_run_evidence', 'qa_runs', 'qa_claims', 'qa_scenario_units', 'qa_scenario_versions', 'qa_scenarios', 'qa_units'] as $table) {
             Schema::dropIfExists($table);
         }
     }
