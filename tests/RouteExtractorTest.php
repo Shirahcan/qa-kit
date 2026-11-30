@@ -50,6 +50,19 @@ class RouteExtractorTest extends RegisterTestCase
         $this->assertSame('Add a note to a case.', $units[$note]->title, 'the summary is the controller docblock');
     }
 
+    public function test_a_superuser_role_is_never_denied_by_a_role_middleware(): void
+    {
+        config()->set('qa-kit.routes.superuser_roles', ['consultant']);
+        $keys = [];
+        foreach (app(RouteExtractor::class)->extract() as $u) {
+            $keys[] = $u->key;
+        }
+        $note = 'route:POST api/v1/client/cases/{caseId}/notes';
+
+        $this->assertContains($note.'#role:consultant:allowed', $keys);
+        $this->assertNotContains($note.'#role:consultant:denied', $keys);
+    }
+
     public function test_match_finds_a_route_from_its_concrete_path(): void
     {
         $catalog = app(RouteCatalog::class);

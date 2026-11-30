@@ -7,7 +7,8 @@ namespace Shirahcan\QaKit\Extract;
  * - `#field:{name}`: each FormRequest field rule (the rules in detail);
  * - `#refuse:422`, `#refuse:404`, and `#refuse:403` when a middleware can refuse;
  * - `#role:{role}:allowed` for the roles it serves, `#role:{role}:denied` for every other configured role (only where a
- *   middleware can actually refuse; a route open to every role has nothing to deny).
+ *   middleware can actually refuse; a route open to every role has nothing to deny). The config's `superuser_roles`
+ *   (a product's global admin) are allowed wherever a `role:` middleware decides.
  */
 class RouteExtractor implements UnitExtractor
 {
@@ -37,6 +38,10 @@ class RouteExtractor implements UnitExtractor
             }
             yield ExtractedUnit::atomic($key, 'refuse:403', 'refusal', 'Refuses someone not allowed (403)');
             $allowed = $this->catalog->allowedRoles($route) ?: ($a['group'] === 'shared' ? $roles : [$a['group']]);
+            // A product's global admin passes every role check (Portify's CheckRole): never "denied" by a role middleware.
+            if ($this->catalog->allowedRoles($route) !== []) {
+                $allowed = array_values(array_unique([...$allowed, ...(array) config('qa-kit.routes.superuser_roles', [])]));
+            }
             foreach ($roles as $role) {
                 $ok = in_array($role, $allowed, true);
                 yield ExtractedUnit::atomic($key, "role:{$role}:".($ok ? 'allowed' : 'denied'), 'role',

@@ -10,6 +10,8 @@ return [
         'shared_prefixes' => [],
         // Middleware (by name, before any `:`) that can refuse a request with 403.
         'refusal_middleware' => ['role', 'permission', 'admin'],
+        // Roles a `role:` middleware always lets through (a product's global admin): never "denied" by it.
+        'superuser_roles' => [],
     ],
 
     // The PART kinds a person sees (a page, a journey step, an email): they and every check inside them go through UI/UX
