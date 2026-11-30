@@ -102,7 +102,7 @@
   },
   "server_ops": {
     "make": {"says": "Make test data through a test-data operation and save what it made: server make create_test_case as=case package=\"study permit\" family=spouse. The op's own params follow.", "params": ["as"]},
-    "pay": {"says": "Pay the case's payment step as its client, through the payments service's test path (a Stripe test card): server pay case={case}. Pass the client's choice the way the page does, e.g. scenario_key=inst_2 for two payments or coupon_code=X; what=balance pays a due instalment instead of the journey step.", "params": ["case"]},
+    "pay": {"says": "Pay the case's payment step as its client, through the payments service's test path (a Stripe test card): server pay case={case}. Pass the client's choice the way the page does: plan=instalments chooses an instalment plan the payment step offers (only after a request to pay in instalments was approved), with government_fees=first or second to choose where the government fees go; coupon_code=X applies a coupon; what=balance pays a due instalment instead of the journey step. Never make up a plan key: the keys are worked out per case.", "params": ["case"]},
     "run": {"says": "Run a scheduled check now: server run instalments:advance (optionally case={case}).", "params": ["command"]},
     "shift_dates": {"says": "Move every date on a test case: server shift_dates case={case} days=-27.", "params": ["case", "days"]},
     "simulate": {"says": "Something from outside: server simulate case={case} event=card_declined | insufficient_funds | client_replies | ircc_letter_arrives.", "params": ["case", "event"]}
