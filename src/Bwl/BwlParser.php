@@ -236,7 +236,13 @@ final class BwlParser
         $form = (string) $kinds[$what]['form'];
 
         return ['what' => $what] + match ($what) {
-            'text', 'no_text', 'toast' => ['words' => $this->quoted($t, 'the words', $form)],
+            'toast' => ['words' => $this->quoted($t, 'the words', $form)],
+            // `in "<words>"` narrows the look to one banner, card or section (2026-12-01: "this client is no longer in
+            // the waiting banner" was written as "the banner is gone", which is false while anyone else waits).
+            'link_to', 'no_link_to' => ['href' => $this->quoted($t, 'the part of the address', $form)]
+                + $this->within($t, $form),
+            'text', 'no_text' => ['words' => $this->quoted($t, 'the words', $form)]
+                + $this->within($t, $form),
             'field' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
             'visible' => ['target' => $this->target($t, $form)],
             'request' => $this->request($t, $form),
@@ -244,6 +250,17 @@ final class BwlParser
             'record' => $this->record($t, $form),
             'email', 'no_email', 'notification' => ['params' => $this->params($t, $form)],
         };
+    }
+
+    /** @return array{within?: string} an optional `in "<words>"`: one banner, card or section */
+    private function within(array &$t, string $form): array
+    {
+        if (($t[0]['v'] ?? null) !== 'in' || ($t[0]['q'] ?? false)) {
+            return [];
+        }
+        array_shift($t);
+
+        return ['within' => $this->quoted($t, 'the words of the banner, card or section', $form)];
     }
 
     /** @return array{method: string, path: string, status: int} */

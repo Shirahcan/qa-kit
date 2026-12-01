@@ -48,6 +48,33 @@ BWL;
         $this->assertSame(['region', 'Approved'], $steps[13]['args']['to']);
     }
 
+    public function test_words_can_be_looked_for_inside_one_banner(): void
+    {
+        // 2026-12-01: "this client is no longer in the waiting banner" while other clients still wait.
+        $script = (new BwlAnalyzer)->check("expect text \"Ana Marketplace\" in \"waiting on a payment-plan decision\"
+expect no_text \"Ana Marketplace\" in \"waiting on a payment-plan decision\"
+expect text \"Approved\"");
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame(['what' => 'text', 'words' => 'Ana Marketplace', 'within' => 'waiting on a payment-plan decision'], $steps[0]['args']);
+        $this->assertSame(['what' => 'no_text', 'words' => 'Ana Marketplace', 'within' => 'waiting on a payment-plan decision'], $steps[1]['args']);
+        $this->assertSame(['what' => 'text', 'words' => 'Approved'], $steps[2]['args']);
+        $this->assertFalse((new BwlAnalyzer)->check('expect text "Ana" in')->ok(), 'in needs the words of the banner.');
+    }
+
+    public function test_one_entry_of_a_list_is_found_by_its_own_address(): void
+    {
+        // The entry's CTA names its own case, so another client, or this client's other case, cannot pass for it.
+        $script = (new BwlAnalyzer)->check("expect link_to \"/admin/cases/{case}/instalment-request\" in \"waiting on a payment-plan decision\"\nexpect no_link_to \"/admin/cases/{case}/instalment-request\"", ['case']);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame(['what' => 'link_to', 'href' => '/admin/cases/{case}/instalment-request', 'within' => 'waiting on a payment-plan decision'], $steps[0]['args']);
+        $this->assertSame(['what' => 'no_link_to', 'href' => '/admin/cases/{case}/instalment-request'], $steps[1]['args']);
+        $this->assertSame('tab', $steps[0]['engine']);
+    }
+
     public function test_every_problem_is_located_and_says_how_to_fix_it(): void
     {
         $script = (new BwlAnalyzer)->check(implode("\n", [

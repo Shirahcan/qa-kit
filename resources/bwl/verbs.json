@@ -108,8 +108,10 @@
     "simulate": {"says": "Something from outside: server simulate case={case} event=card_declined | insufficient_funds | client_replies | ircc_letter_arrives.", "params": ["case", "event"]}
   },
   "expectations": {
-    "text": {"engine": "tab", "form": "expect text \"<words>\"", "says": "These words are on the page (case and spacing ignored)."},
-    "no_text": {"engine": "tab", "form": "expect no_text \"<words>\"", "says": "These words are NOT on the page."},
+    "text": {"engine": "tab", "form": "expect text \"<words>\" [in \"<words of a banner, card or section>\"]", "says": "These words are on the page (case and spacing ignored). With in, only inside the banner, card or section whose heading or text holds those words: \"this client is listed in that banner\"."},
+    "no_text": {"engine": "tab", "form": "expect no_text \"<words>\" [in \"<words of a banner, card or section>\"]", "says": "These words are NOT on the page. With in, NOT inside that one banner, card or section, which may still show other people's entries: \"this client is no longer listed in that banner\". A banner that lists many people does not vanish because one left it."},
+    "link_to": {"engine": "tab", "form": "expect link_to \"<part of the address>\" [in \"<words of a banner, card or section>\"]", "says": "A link or button on the page goes to an address holding this part, such as /admin/cases/{case}/instalment-request. The surest way to find ONE entry in a list of many: its own address names its own case. With in, only inside that banner, card or section."},
+    "no_link_to": {"engine": "tab", "form": "expect no_link_to \"<part of the address>\" [in \"<words of a banner, card or section>\"]", "says": "No link or button on the page (or, with in, inside that banner, card or section) goes there: this one entry has left the list, whoever else is still in it."},
     "field": {"engine": "tab", "form": "expect field <role> \"<name>\" = \"<value>\"", "says": "A field holds this value."},
     "visible": {"engine": "tab", "form": "expect visible <role> \"<name>\"", "says": "Something a person can see and use: a button, link, heading ..."},
     "toast": {"engine": "tab", "form": "expect toast \"<words>\"", "says": "A success or info message with these words appeared."},
