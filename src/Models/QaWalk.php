@@ -45,7 +45,7 @@ class QaWalk extends Model
 
     protected $table = 'qa_walks';
 
-    protected $fillable = ['unit_key', 'script_id', 'engine', 'status', 'steps', 'cursor', 'saved', 'started_by', 'acting_as', 'batch_id', 'run_id', 'error', 'started_at', 'ended_at'];
+    protected $fillable = ['unit_key', 'script_id', 'engine', 'status', 'steps', 'cursor', 'saved', 'started_by', 'acting_as', 'batch_id', 'run_id', 'error', 'started_at', 'ended_at', 'device_id'];
 
     protected $casts = ['steps' => 'array', 'saved' => 'array', 'cursor' => 'integer', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
 
@@ -72,6 +72,16 @@ class QaWalk extends Model
     public function walkSteps(): HasMany
     {
         return $this->hasMany(QaWalkStep::class, 'walk_id')->orderBy('idx');
+    }
+
+    /**
+     * Whether this browser may take the walk: the browser that started it (any of its tabs, since an impersonation is
+     * the whole browser's), or any browser for a walk that never named one (a server walk, an older row). Another of
+     * the tester's browsers or devices never picks it up.
+     */
+    public function belongsToDevice(?string $deviceId): bool
+    {
+        return $this->device_id === null || ($deviceId !== null && hash_equals((string) $this->device_id, $deviceId));
     }
 
     public function isLive(): bool

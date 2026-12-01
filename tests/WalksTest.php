@@ -98,4 +98,16 @@ class WalksTest extends RegisterTestCase
         $this->assertNull(QaWalkScript::current($check, 'api'));
         $this->assertSame('line 3: advance_test_case made nothing to remember as {case}.', QaWalkScript::lastRetired($check, 'api')?->retired_because);
     }
+
+    public function test_a_tab_walk_belongs_to_the_browser_that_started_it_and_no_other(): void
+    {
+        $walk = $this->walk();
+        $this->assertTrue($walk->belongsToDevice('device-a'), 'A walk that names no browser (an older row) is any browser\'s.');
+
+        $walk->update(['device_id' => 'device-a']);
+        $walk = $walk->fresh();
+        $this->assertTrue($walk->belongsToDevice('device-a'));
+        $this->assertFalse($walk->belongsToDevice('device-b'), 'Another browser or device of the same tester never takes it.');
+        $this->assertFalse($walk->belongsToDevice(null));
+    }
 }
