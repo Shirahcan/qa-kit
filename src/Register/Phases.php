@@ -5,6 +5,7 @@ namespace Shirahcan\QaKit\Register;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
+use Shirahcan\QaKit\Models\QaRun;
 use Shirahcan\QaKit\Models\QaUnit;
 
 /**
@@ -18,6 +19,25 @@ use Shirahcan\QaKit\Models\QaUnit;
  */
 final class Phases
 {
+    /**
+     * Whether a phase is tested by a PERSON looking at the product (UI/UX, then the overseer): both cover only the checks
+     * a person sees. One answer, so claims, runs and coverage never disagree about the overseer.
+     */
+    public static function isPerson(string $phase): bool
+    {
+        return in_array($phase, [QaRun::PHASE_UX, QaRun::PHASE_OVERSEER], true);
+    }
+
+    /** The phase that must pass first: UI/UX after the developers, the overseer after UI/UX. */
+    public static function previous(string $phase): ?string
+    {
+        return match ($phase) {
+            QaRun::PHASE_UX => QaRun::PHASE_DEV,
+            QaRun::PHASE_OVERSEER => QaRun::PHASE_UX,
+            default => null,
+        };
+    }
+
     /** @return list<string> */
     public static function uxKinds(): array
     {

@@ -21,15 +21,18 @@ class RunService
         if ($scenario->current_version_id === null) {
             throw new RegisterRefused("{$scenario->key} has no steps yet, so it cannot be run.");
         }
-        if ($phase === QaRun::PHASE_UX) {
-            // UI/UX testing starts only where the developers finished: every check in it that a person sees.
+        if (Phases::isPerson($phase)) {
+            // UI/UX testing starts only where the developers finished, and the overseer only where UI/UX finished:
+            // every check in it that a person sees.
+            $for = $phase === QaRun::PHASE_OVERSEER ? 'the overseer' : 'UI/UX testing';
             $keys = Phases::uxKeys($scenario->currentVersion->unitKeys());
             if ($keys === []) {
-                throw new RegisterRefused("{$scenario->title} covers only technical checks, which the developers finish. There is nothing in it for UI/UX testing.");
+                throw new RegisterRefused("{$scenario->title} covers only technical checks, which the developers finish. There is nothing in it for {$for}.");
             }
-            $waiting = Phases::untested($keys, QaRun::PHASE_DEV);
+            $waiting = Phases::untested($keys, (string) Phases::previous($phase));
             if ($waiting !== []) {
-                throw new RegisterRefused('The developers have not passed '.count($waiting).' of its checks yet, so it is not ready for UI/UX testing.');
+                $who = $phase === QaRun::PHASE_OVERSEER ? 'The non-technical testers have' : 'The developers have';
+                throw new RegisterRefused("{$who} not passed ".count($waiting)." of its checks yet, so it is not ready for {$for}.");
             }
         }
         $open = QaRun::query()->open()->where('tester_user_id', $testerId)->first();
@@ -56,8 +59,8 @@ class RunService
         $exercised = $run->exercisedKeys();
         $linked = $run->scenarioVersion->unitKeys();
         $phase = (string) ($run->phase ?: QaRun::PHASE_DEV);
-        if ($phase === QaRun::PHASE_UX) {
-            $linked = Phases::uxKeys($linked); // a UI/UX pass covers only what a person sees
+        if (Phases::isPerson($phase)) {
+            $linked = Phases::uxKeys($linked); // a UI/UX or overseer pass covers only what a person sees
         }
         $covered = $verdict === QaRun::PASSED ? array_values(array_intersect($exercised, $linked)) : [];
 

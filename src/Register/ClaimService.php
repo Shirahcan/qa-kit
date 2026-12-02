@@ -25,8 +25,8 @@ class ClaimService
             throw new RegisterRefused("Nothing called {$key} is in the register.");
         }
         $days = $this->expiry->days();
-        if ($phase === QaRun::PHASE_UX && ! Phases::hasUx($unit)) {
-            throw new RegisterRefused("{$unit->title} is technical: it is finished once the developers pass it, so there is nothing in it for UI/UX testing.");
+        if (Phases::isPerson($phase) && ! Phases::hasUx($unit)) {
+            throw new RegisterRefused("{$unit->title} is technical: it is finished once the developers pass it, so there is nothing in it for ".($phase === QaRun::PHASE_OVERSEER ? 'the overseer' : 'UI/UX testing').'.');
         }
         $other = $this->overlapping($unit, $phase)->where('tester_user_id', '!=', $testerId)->orderBy('expires_at')->first();
         if ($other !== null) {

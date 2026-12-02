@@ -19,7 +19,10 @@ class QaRun extends Model
     /** UI/UX testing by the non-technical group: what a person sees, after the developers passed it. */
     public const PHASE_UX = 'ux';
 
-    public const PHASES = [self::PHASE_DEV, self::PHASE_UX];
+    /** The overseer pass (testing meeting 2026-12-02): the whole flow's logic and simplicity, after the non-technical pass. */
+    public const PHASE_OVERSEER = 'overseer';
+
+    public const PHASES = [self::PHASE_DEV, self::PHASE_UX, self::PHASE_OVERSEER];
 
     public const RUNNER_HUMAN = 'human';
 

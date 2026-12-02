@@ -18,7 +18,10 @@ class QaTester extends Model
 
     public const NON_TECHNICAL = 'non_technical';
 
-    public const GROUPS = [self::DEVELOPER, self::NON_TECHNICAL];
+    /** Overseers test last, after the non-technical group, for the whole flow's logic and simplicity. */
+    public const OVERSEER = 'overseer';
+
+    public const GROUPS = [self::DEVELOPER, self::NON_TECHNICAL, self::OVERSEER];
 
     protected $table = 'qa_testers';
 
@@ -27,7 +30,11 @@ class QaTester extends Model
     /** The phase a group tests in. */
     public static function phaseOf(string $group): string
     {
-        return $group === self::NON_TECHNICAL ? QaRun::PHASE_UX : QaRun::PHASE_DEV;
+        return match ($group) {
+            self::NON_TECHNICAL => QaRun::PHASE_UX,
+            self::OVERSEER => QaRun::PHASE_OVERSEER,
+            default => QaRun::PHASE_DEV,
+        };
     }
 
     public function phase(): string
