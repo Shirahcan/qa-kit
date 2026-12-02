@@ -28,6 +28,26 @@ upload button "Passport" = test:passport
 drag row "Bank statement" to region "Approved"
 BWL;
 
+    public function test_a_request_check_after_a_server_call_goes_to_the_server_and_after_a_click_to_the_tab(): void
+    {
+        $script = (new BwlAnalyzer)->check(<<<'BWL'
+call POST /api/v1/admin/finance/invoices client_name="Val"
+expect request POST /invoices -> 201
+goto /admin/finance?tab=invoices
+expect request GET /invoices -> 200
+click button "Void invoice"
+expect text "Void this invoice?"
+expect request POST /void -> 200
+call POST /api/v1/x a=1
+expect record Invoice where status=void count=1
+expect request POST /x -> 200
+BWL);
+        $engines = array_column($script->toArray()['steps'], 'engine');
+
+        // Only the server saw the call's request; the page sent the ones after a visit or a click.
+        $this->assertSame(['server', 'server', 'both', 'both', 'tab', 'tab', 'both', 'server', 'server', 'server'], $engines);
+    }
+
     public function test_a_walk_reads_into_steps_with_their_engines(): void
     {
         $script = (new BwlAnalyzer)->check(self::WALK);
