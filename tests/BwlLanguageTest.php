@@ -132,6 +132,14 @@ expect no_visible button \"Mark paid\"", []);
         $this->assertStringContainsString('{case} is read before anything saved it', $messages[7]);
     }
 
+    public function test_a_consultants_own_subscription_is_paid_by_naming_the_consultant(): void
+    {
+        $script = (new BwlAnalyzer)->check('server pay what=renewal consultant={consultant}', ['consultant']);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $this->assertStringContainsString('consultant={consultant}', (new BwlAnalyzer)->check('server pay what=renewal')->toArray()['problems'][0]['message']);
+    }
+
     public function test_on_the_server_a_step_that_needs_the_tab_is_a_note_not_an_error(): void
     {
         $script = (new BwlAnalyzer)->check("as maria.client@example.com\nclick button \"Send request\"\nexpect text \"under review\"", [], 'api');

@@ -51,7 +51,10 @@ final class BwlAnalyzer
                     }
                 } elseif ($op === 'run' && empty($step->args['params']['command'])) {
                     $problems[] = new BwlProblem($step->line, 'Name the scheduled check: server run instalments:advance');
-                } elseif (in_array($op, ['pay', 'shift_dates', 'simulate'], true) && empty($step->args['params']['case'])) {
+                } elseif ($op === 'pay' && empty($step->args['params']['case']) && empty($step->args['params']['consultant'])) {
+                    // A payment belongs to a case, or (a consultant's own subscription) to the consultant (2026-12-02).
+                    $problems[] = new BwlProblem($step->line, "Say what is paid for: server pay case={case} ..., or for a consultant's own subscription, server pay what=... consultant={consultant}");
+                } elseif (in_array($op, ['shift_dates', 'simulate'], true) && empty($step->args['params']['case'])) {
                     $problems[] = new BwlProblem($step->line, "Say which test case: server {$op} case={case} ...");
                 }
             }
