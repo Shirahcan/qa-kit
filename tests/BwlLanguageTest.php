@@ -95,6 +95,18 @@ expect text \"Approved\"");
         $this->assertSame('tab', $steps[0]['engine']);
     }
 
+    public function test_a_walk_can_say_a_control_is_not_on_the_page(): void
+    {
+        // 2026-12-02: visible had no opposite, so "no Mark paid on a paid row" could not be written.
+        $script = (new BwlAnalyzer)->check("expect visible button \"Mark paid\"
+expect no_visible button \"Mark paid\"", []);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame(['what' => 'no_visible', 'target' => ['button', 'Mark paid']], $steps[1]['args']);
+        $this->assertSame('tab', $steps[1]['engine']);
+    }
+
     public function test_every_problem_is_located_and_says_how_to_fix_it(): void
     {
         $script = (new BwlAnalyzer)->check(implode("\n", [

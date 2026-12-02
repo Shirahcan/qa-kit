@@ -114,6 +114,7 @@
     "no_link_to": {"engine": "tab", "form": "expect no_link_to \"<part of the address>\" [in \"<words of a banner, card or section>\"]", "says": "No link or button on the page (or, with in, inside that banner, card or section) goes there: this one entry has left the list, whoever else is still in it."},
     "field": {"engine": "tab", "form": "expect field <role> \"<name>\" = \"<value>\"", "says": "A field holds this value."},
     "visible": {"engine": "tab", "form": "expect visible <role> \"<name>\"", "says": "Something a person can see and use: a button, link, heading ..."},
+    "no_visible": {"engine": "tab", "form": "expect no_visible <role> \"<name>\"", "says": "That button, link, heading ... is NOT on the page (2026-12-02: a walk could say a thing is shown but not that it is gone, e.g. no \"Mark paid\" on a paid row)."},
     "toast": {"engine": "tab", "form": "expect toast \"<words>\"", "says": "A success or info message with these words appeared."},
     "request": {"engine": "both", "form": "expect request <METHOD> <path part> -> <status>", "says": "A request the page sent (or the api engine made) answered with this status, e.g. expect request POST /instalment-unlock-request -> 200."},
     "no_console_errors": {"engine": "tab", "form": "expect no_console_errors", "says": "Nothing was written to the browser console as an error since the walk started."},

@@ -244,7 +244,7 @@ final class BwlParser
             'text', 'no_text' => ['words' => $this->quoted($t, 'the words', $form)]
                 + $this->within($t, $form),
             'field' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
-            'visible' => ['target' => $this->target($t, $form)],
+            'visible', 'no_visible' => ['target' => $this->target($t, $form)],
             'request' => $this->request($t, $form),
             'no_console_errors' => [],
             'record' => $this->record($t, $form),
