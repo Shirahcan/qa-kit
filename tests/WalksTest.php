@@ -110,4 +110,25 @@ class WalksTest extends RegisterTestCase
         $this->assertFalse($walk->belongsToDevice('device-b'), 'Another browser or device of the same tester never takes it.');
         $this->assertFalse($walk->belongsToDevice(null));
     }
+
+    public function test_a_guided_run_stops_at_the_start_and_waits_for_the_testers_verdict(): void
+    {
+        $script = (new BwlAnalyzer)->check("as maria@example.com
+goto /client/dashboard");
+        $walk = QaWalk::begin($this->check(), $script, QaWalk::ENGINE_TAB, 'admin-1');
+        $walk->forceFill(['saved' => array_merge((array) $walk->saved, [QaWalk::GUIDE => ['do' => ['click button "Send request"']]])])->save();
+        $walk->start();
+        $walk->record(0, QaWalkStep::PASSED);
+        $walk->record(1, QaWalkStep::PASSED);
+
+        $this->assertSame(QaWalk::GUIDED, $walk->status, 'The setup is done; the tester tests by hand now.');
+        $this->assertTrue($walk->isLive());
+        $this->assertSame($walk->id, QaWalk::liveInTabFor('admin-1')?->id);
+
+        $walk->finishGuided(QaWalk::FAILED, 'The banner never showed.');
+        $this->assertSame(QaWalk::FAILED, $walk->status);
+        $this->assertFalse($walk->isLive());
+        $this->expectException(\DomainException::class);
+        $walk->finishGuided(QaWalk::PASSED);
+    }
 }

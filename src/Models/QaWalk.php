@@ -41,7 +41,17 @@ class QaWalk extends Model
 
     public const STOPPED = 'stopped';
 
-    public const LIVE = [self::QUEUED, self::RUNNING, self::PAUSED];
+    /**
+     * A guided run (2026-12-02, "Run it myself"): its setup steps are done and the TESTER is now testing by hand from
+     * the start page. Still live (it holds the tab, its test data and its impersonation) until the tester gives a
+     * verdict with {@see finishGuided()}.
+     */
+    public const GUIDED = 'guided';
+
+    /** The key in `saved` that makes a walk a guided run: what the tester does and checks by hand, and their files. */
+    public const GUIDE = '_guided';
+
+    public const LIVE = [self::QUEUED, self::RUNNING, self::PAUSED, self::GUIDED];
 
     protected $table = 'qa_walks';
 
@@ -158,8 +168,26 @@ class QaWalk extends Model
         }
         $this->save();
         if ($this->cursor >= count((array) $this->steps)) {
+            if (is_array(((array) $this->saved)[self::GUIDE] ?? null)) {
+                $this->forceFill(['status' => self::GUIDED])->save();
+
+                return;
+            }
             $this->finish();
         }
+    }
+
+    /**
+     * The tester's own verdict on a guided run: passed, failed or blocked (the product would not let them test it),
+     * or stopped (abandoned, no verdict).
+     */
+    public function finishGuided(string $status, ?string $why = null): void
+    {
+        $this->mustBe([self::GUIDED], 'take a verdict');
+        if (! in_array($status, [self::PASSED, self::FAILED, self::BLOCKED, self::STOPPED], true)) {
+            throw new \InvalidArgumentException("A guided run ends passed, failed, blocked or stopped, not {$status}.");
+        }
+        $this->forceFill(['status' => $status, 'error' => $why, 'ended_at' => now()])->save();
     }
 
     private function finish(): void
