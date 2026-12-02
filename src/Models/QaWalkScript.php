@@ -19,6 +19,13 @@ class QaWalkScript extends Model
 
     public const SOURCE_PERSON = 'person';
 
+    /**
+     * Written from the product's code by a developer and proven once, committed as a file and loaded by the product
+     * (2026-12-02: "a tester must never debug a walk"). Trusted like a person's, and preferred over anything Porter
+     * wrote for the same spec.
+     */
+    public const SOURCE_AUTHORED = 'authored';
+
     protected $table = 'qa_walk_scripts';
 
     protected $fillable = ['unit_key', 'fingerprint', 'engine', 'script', 'source', 'needs_review', 'written_by', 'retired_at', 'retired_because'];
@@ -31,8 +38,11 @@ class QaWalkScript extends Model
      */
     public static function current(QaUnit $check, string $engine = QaWalk::ENGINE_TAB): ?self
     {
-        return self::query()->where('unit_key', $check->key)->where('fingerprint', (string) $check->fingerprint)
-            ->where(fn ($q) => $q->where('engine', $engine)->orWhereNull('engine'))->whereNull('retired_at')->latest()->first();
+        $live = self::query()->where('unit_key', $check->key)->where('fingerprint', (string) $check->fingerprint)
+            ->where(fn ($q) => $q->where('engine', $engine)->orWhereNull('engine'))->whereNull('retired_at');
+
+        // An authored walk for this spec wins over anything Porter wrote since.
+        return (clone $live)->where('source', self::SOURCE_AUTHORED)->latest()->first() ?? $live->latest()->first();
     }
 
     /** The script most recently retired for this check's spec on this engine: what the next write repairs. */
