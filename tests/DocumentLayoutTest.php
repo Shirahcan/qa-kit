@@ -22,7 +22,7 @@ class DocumentLayoutTest extends RegisterTestCase
 
     public function test_defaults_are_added_once_and_never_over_an_admin_edit(): void
     {
-        $this->assertSame(5, QaDocumentTemplate::ensureDefaults());
+        $this->assertSame(6, QaDocumentTemplate::ensureDefaults());
         QaDocumentTemplate::forKind('bank_statement')->update(['title' => 'Edited by an admin']);
 
         $this->assertSame(0, QaDocumentTemplate::ensureDefaults());
@@ -45,6 +45,17 @@ class DocumentLayoutTest extends RegisterTestCase
 
         // The same person and kind give the same number: a document made twice says the same thing.
         $this->assertSame($this->value($layout, 'passport_number'), $this->value(DocumentLayout::build(QaDocumentTemplate::forKind('passport'), self::FEMI), 'passport_number'));
+    }
+
+    public function test_an_eo_insurance_certificate_names_the_consultant_and_a_current_policy(): void
+    {
+        QaDocumentTemplate::ensureDefaults();
+        $layout = DocumentLayout::build(QaDocumentTemplate::forKind('eo_insurance'), self::FEMI);
+
+        $this->assertStringContainsString('Femi', $this->value($layout, 'insured'));
+        $this->assertSame(12, strlen($this->value($layout, 'policy_number')));
+        $this->assertGreaterThan(date('Y-m-d'), $this->value($layout, 'expiry_date'));
+        $this->assertFalse($layout['photo']);
     }
 
     public function test_overrides_and_variants(): void

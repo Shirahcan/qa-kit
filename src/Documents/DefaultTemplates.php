@@ -78,6 +78,19 @@ final class DefaultTemplates
                     $f('overall', 'Overall', 'literal', '7.5'),
                     $f('report_number', 'Report number', 'generated:alnum12'),
                 ]],
+            // A regulated consultant's errors-and-omissions (professional liability) cover, which a consultant's
+            // onboarding asks for (Portify phase 08a: a marketplace test consultant's KYC uploads).
+            ['kind' => 'eo_insurance', 'title' => 'Professional liability (E&O) insurance certificate', 'has_mrz' => false, 'has_photo' => false,
+                'description' => 'A certificate of errors-and-omissions insurance naming the insured professional, the policy and its period.',
+                'fields' => [
+                    $f('insured', 'Insured', 'person.name'),
+                    $f('insurer', 'Insurer', 'literal', 'Test Professional Insurance Co. (specimen)'),
+                    $f('policy_number', 'Policy number', 'generated:alnum12'),
+                    $f('coverage', 'Coverage', 'literal', 'Errors and omissions, CA$1,000,000 per claim'),
+                    $f('effective_date', 'Effective', 'date:-2 months'),
+                    $f('expiry_date', 'Expires', 'date:+10 months'),
+                    $f('profession', 'Profession', 'literal', 'Regulated immigration consultant'),
+                ]],
         ];
     }
 }
