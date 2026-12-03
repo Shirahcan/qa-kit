@@ -102,6 +102,7 @@ call POST /api/v1/client/consultations/book case_id={case} slot_id=1
 expect text "Your call is booked"
 expect email to=maria.client@example.com template=consultation-booked
 expect record Consultation where case_id={case} status=booked
+expect record Consultation where case_id={case} status!=cancelled
 BWL));
     }
 

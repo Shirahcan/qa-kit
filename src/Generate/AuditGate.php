@@ -114,7 +114,9 @@ final class AuditGate
             if ($model === null) {
                 return "There is no record type {$a['model']}.";
             }
-            $unknown = array_values(array_diff(array_keys((array) $a['where']), $model['fields']));
+            // `field!=value` arrives as the key "field!" (the parser splits on the first "="): it names the same field.
+            $fields = array_map(fn ($k) => rtrim((string) $k, '!'), array_keys((array) $a['where']));
+            $unknown = array_values(array_diff($fields, $model['fields']));
             if ($unknown !== []) {
                 return "{$a['model']} has no field ".implode(', ', $unknown).'.';
             }
