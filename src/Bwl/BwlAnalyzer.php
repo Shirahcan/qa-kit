@@ -74,6 +74,19 @@ final class BwlAnalyzer
                     $problems[] = new BwlProblem($step->line, "Say which test case: server {$op} case={case} ...");
                 }
             }
+            if ($step->verb === 'say') {
+                // A demo's narration (2026-12-03): a caption a viewer reads at a glance, a detail they can still follow.
+                $caption = (string) ($step->args['caption'] ?? '');
+                $detail = (string) ($step->args['detail'] ?? '');
+                if ($caption === '') {
+                    $problems[] = new BwlProblem($step->line, 'The caption is empty: say in a few words what happens, e.g. say "The client pays by card".');
+                } elseif (mb_strlen($caption) > 80) {
+                    $problems[] = new BwlProblem($step->line, 'The caption is long ('.mb_strlen($caption).' characters): keep it under 80 and move the rest into detail "...".', 'warning');
+                }
+                if (mb_strlen($detail) > 400) {
+                    $problems[] = new BwlProblem($step->line, 'The detail is long ('.mb_strlen($detail).' characters): keep it to one to three sentences, under 400.', 'warning');
+                }
+            }
             if ($engine === 'api' && $step->engine() === 'tab') {
                 $problems[] = new BwlProblem($step->line, 'Needs the browser: on the server this step is recorded as not checked.', 'note');
             }

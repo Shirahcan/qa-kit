@@ -41,4 +41,17 @@ class BwlSayTest extends TestCase
     {
         $this->assertStringContainsString('say "<caption>"', BwlSpec::text());
     }
+
+    public function test_the_analyzer_checks_the_words(): void
+    {
+        $a = new \Shirahcan\QaKit\Bwl\BwlAnalyzer;
+        $empty = $a->check('say ""');
+        $this->assertFalse($empty->ok(), 'an empty caption blocks the walk');
+
+        $long = $a->check('say "'.str_repeat('a', 81).'" detail "'.str_repeat('b', 401).'"');
+        $this->assertTrue($long->ok(), 'length is a warning, never a block');
+        $this->assertSame(['warning', 'warning'], array_map(fn ($p) => $p->severity, $long->problems));
+
+        $this->assertSame([], $a->check('say "The client pays by card" detail "On the hosted page."')->problems);
+    }
 }
