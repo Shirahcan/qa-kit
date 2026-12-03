@@ -277,18 +277,25 @@ final class BwlParser
     }
 
     /**
-     * `expect says|no_says "<claim>" [about "<question>"] [in ...] [from <source>]`, the optional parts in any order.
+     * `expect says|no_says "<claim>" [about "<question>"] [after "<words>"] [in ...] [from <source>]`, the optional parts
+     * in any order. Without `after` the content is already only what is new: the last call's answer, a record made
+     * during the walk, or (in the tab) what appeared since the step before.
      * `from` (server walks): `response` (the last call's answer), `response:<path>` (one field of it), or
      * `"record:Model.field where ..."` (text the product saved).
      *
-     * @return array{claim: string, about?: string, within?: string, within_target?: array{0: string, 1: string}, from?: string}
+     * @return array{claim: string, about?: string, after?: string, within?: string, within_target?: array{0: string, 1: string}, from?: string}
      */
     private function says(array &$t, string $form): array
     {
         $out = ['claim' => $this->quoted($t, 'what the content must (or must not) convey', $form)];
         while ($t !== []) {
             $key = $t[0]['q'] ? null : $t[0]['v'];
-            if ($key === 'about' && ! isset($out['about'])) {
+            if ($key === 'after' && ! isset($out['after'])) {
+                // v0.11.1 (owner 2026-12-03): only what came after these words (your own question), so earlier text
+                // on the page or in the thread is never judged.
+                array_shift($t);
+                $out['after'] = $this->quoted($t, 'the words the content comes after', $form);
+            } elseif ($key === 'about' && ! isset($out['about'])) {
                 array_shift($t);
                 $out['about'] = $this->quoted($t, 'the question or context', $form);
             } elseif ($key === 'in' && ! isset($out['within']) && ! isset($out['within_target'])) {

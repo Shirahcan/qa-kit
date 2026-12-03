@@ -137,6 +137,9 @@ expect says \"a short summary of the funds letter\" from \"record:ConversationNo
         $this->assertFalse((new BwlAnalyzer)->check('expect says')->ok(), 'says needs what the content must convey.');
         $this->assertFalse((new BwlAnalyzer)->check('expect says "x" from somewhere')->ok(), 'from names response or a record.');
         $this->assertFalse((new BwlAnalyzer)->check('expect says "x" loudly')->ok(), 'an unknown word is named.');
+        $after = (new BwlAnalyzer)->check('expect says "you have 3 open cases" about "how many cases do I have?" after "@porter how many cases do I have?" in region "Messages"');
+        $this->assertTrue($after->ok(), json_encode($after->toArray()['problems']));
+        $this->assertSame('@porter how many cases do I have?', $after->toArray()['steps'][0]['args']['after']);
     }
 
     public function test_every_problem_is_located_and_says_how_to_fix_it(): void
