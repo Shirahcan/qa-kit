@@ -87,6 +87,18 @@ final class BwlAnalyzer
                     $problems[] = new BwlProblem($step->line, 'The detail is long ('.mb_strlen($detail).' characters): keep it to one to three sentences, under 400.', 'warning');
                 }
             }
+            if ($step->verb === 'scenario') {
+                // A named part of a demo (2026-12-03): a short name the bar shows as "Scenario 2 of 3: <name>".
+                $name = (string) ($step->args['name'] ?? '');
+                if ($name === '') {
+                    $problems[] = new BwlProblem($step->line, 'The scenario has no name: say which variant it shows, e.g. scenario "Paying in instalments".');
+                } elseif (mb_strlen($name) > 60) {
+                    $problems[] = new BwlProblem($step->line, 'The scenario name is long ('.mb_strlen($name).' characters): keep it under 60 and move the rest into detail "...".', 'warning');
+                }
+                if (mb_strlen((string) ($step->args['detail'] ?? '')) > 300) {
+                    $problems[] = new BwlProblem($step->line, 'The scenario detail is long: keep it to one or two sentences, under 300.', 'warning');
+                }
+            }
             if ($engine === 'api' && $step->engine() === 'tab') {
                 $problems[] = new BwlProblem($step->line, 'Needs the browser: on the server this step is recorded as not checked.', 'note');
             }

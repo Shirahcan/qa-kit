@@ -99,6 +99,12 @@
       "args": [],
       "says": "Narration for a demo (walkthrough, 2026-12-03), shown before the step that follows it. The caption says in a few words what happens (\"The client pays by card\"); detail adds why it matters, what to notice, or what it causes next (an email, a payout, a status change); on highlights that element while it shows. Changes nothing; test runs skip it."
     },
+    "scenario": {
+      "kind": "action", "read_only": true, "engine": "both",
+      "form": "scenario \"<name>\" [detail \"<one or two sentences: how this case differs>\"]",
+      "args": [],
+      "says": "Starts a named part of a demo that shows several variants of one flow (2026-12-03), e.g. scenario \"Paying in full\", then scenario \"Paying in instalments\", then scenario \"A sponsor pays\". Each scenario makes its own people and data (server make ... as=<name>) and starts on its own page; the viewer sees \"Scenario 2 of 3: Paying in instalments\". Changes nothing; test runs skip it."
+    },
     "save": {
       "kind": "action", "engine": "both",
       "form": "save <name> = <path, record, response or value>",

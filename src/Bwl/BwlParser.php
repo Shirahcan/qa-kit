@@ -55,6 +55,7 @@ final class BwlParser
             'watch' => $this->watch($t, $form),
             'console' => [],
             'say' => $this->say($t, $form),
+            'scenario' => $this->scenario($t, $form),
         };
         if ($t !== []) {
             throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
@@ -75,6 +76,19 @@ final class BwlParser
         $target = ($t[0]['v'] ?? null) === 'on' && ! ($t[0]['q'] ?? false) ? $this->targetAfter($t, 'on', $form) : null;
 
         return ['caption' => $caption, 'detail' => $detail, 'target' => $target];
+    }
+
+    /** `scenario "<name>" [detail "<text>"]`: names the next part of a demo that shows several variants; changes nothing. */
+    private function scenario(array &$t, string $form): array
+    {
+        $name = trim($this->quoted($t, 'the scenario name', $form));
+        $detail = null;
+        if (($t[0]['v'] ?? null) === 'detail' && ! ($t[0]['q'] ?? false)) {
+            array_shift($t);
+            $detail = trim($this->quoted($t, 'the detail', $form));
+        }
+
+        return ['name' => $name, 'detail' => $detail];
     }
 
     /** `watch click <role> "<name>"`: only a click can be watched (what it would send, cancelled before it leaves). */
