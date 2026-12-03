@@ -54,12 +54,27 @@ final class BwlParser
             'look' => $this->within($t, $form),
             'watch' => $this->watch($t, $form),
             'console' => [],
+            'say' => $this->say($t, $form),
         };
         if ($t !== []) {
             throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
         }
 
         return new BwlStep($line, $verb, $args, $text);
+    }
+
+    /** `say "<caption>" [detail "<text>"] [on <role> "<name>"]`: a demo's narration; changes nothing. */
+    private function say(array &$t, string $form): array
+    {
+        $caption = trim($this->quoted($t, 'the caption', $form));
+        $detail = null;
+        if (($t[0]['v'] ?? null) === 'detail' && ! ($t[0]['q'] ?? false)) {
+            array_shift($t);
+            $detail = trim($this->quoted($t, 'the detail', $form));
+        }
+        $target = ($t[0]['v'] ?? null) === 'on' && ! ($t[0]['q'] ?? false) ? $this->targetAfter($t, 'on', $form) : null;
+
+        return ['caption' => $caption, 'detail' => $detail, 'target' => $target];
     }
 
     /** `watch click <role> "<name>"`: only a click can be watched (what it would send, cancelled before it leaves). */

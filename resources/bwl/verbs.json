@@ -93,6 +93,12 @@
       "args": [],
       "says": "Read the browser console's errors and warnings so far on this page (v0.16.0). Changes nothing."
     },
+    "say": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "say \"<caption>\" [detail \"<one to three sentences>\"] [on <role> \"<name>\"]",
+      "args": [],
+      "says": "Narration for a demo (walkthrough, 2026-12-03), shown before the step that follows it. The caption says in a few words what happens (\"The client pays by card\"); detail adds why it matters, what to notice, or what it causes next (an email, a payout, a status change); on highlights that element while it shows. Changes nothing; test runs skip it."
+    },
     "save": {
       "kind": "action", "engine": "both",
       "form": "save <name> = <path, record, response or value>",
