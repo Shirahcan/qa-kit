@@ -71,6 +71,12 @@ final class AuditGate
                 case 'expect':
                     $problem = $this->expectation($a, $page, $dumps);
                     break;
+                case 'say':
+                    // A demo highlights what is on the page (2026-12-03): the same words check as expect visible.
+                    if (is_array($a['target'] ?? null)) {
+                        $problem = $this->expectation(['what' => 'visible', 'target' => $a['target']], $page, $dumps);
+                    }
+                    break;
             }
             if ($problem !== null) {
                 $out[] = ['line' => $step->line, 'problem' => $problem];

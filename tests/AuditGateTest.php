@@ -78,6 +78,19 @@ class AuditGateTest extends TestCase
         return (new AuditGate)->check((new BwlParser)->parse($walk), $this->reader());
     }
 
+    public function test_a_demo_highlights_only_what_the_page_shows(): void
+    {
+        $walk = "server make create_test_case as=case
+as maria.client@example.com
+goto /client/cases/{case}
+";
+        $this->assertSame([], $this->audit($walk.'say "Book the first call" detail "Free and 15 minutes." on button "Book the first call"'));
+        $this->assertSame([], $this->audit($walk.'say "Here is the case"'), 'a caption with nothing to highlight is never checked');
+        $bad = $this->audit($walk.'say "Pay now" on button "Pay now"');
+        $this->assertSame(4, $bad[0]['line']);
+        $this->assertStringContainsString('"Pay now" is not on /client/cases/{case}', $bad[0]['problem']);
+    }
+
     public function test_a_clean_walk_passes(): void
     {
         $this->assertSame([], $this->audit(<<<'BWL'
