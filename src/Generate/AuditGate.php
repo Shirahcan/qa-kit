@@ -93,7 +93,7 @@ final class AuditGate
         $what = (string) ($a['what'] ?? '');
         $words = match ($what) {
             'text', 'toast' => (string) ($a['words'] ?? ''),
-            'visible' => (string) (($a['target'] ?? [])[1] ?? ''),
+            'visible', 'disabled', 'enabled' => (string) (($a['target'] ?? [])[1] ?? ''),
             default => null,
         };
         if ($words !== null && $words !== '' && ! $this->templated($words)) {

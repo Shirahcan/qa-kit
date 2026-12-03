@@ -107,6 +107,19 @@ expect no_visible button \"Mark paid\"", []);
         $this->assertSame('tab', $steps[1]['engine']);
     }
 
+    public function test_a_walk_can_say_a_control_is_switched_off_then_on(): void
+    {
+        // Owner 2026-12-04: "Decline for good" stays off until the reason is long enough, and a walk could not say so.
+        $script = (new BwlAnalyzer)->check("expect disabled button \"Confirm: Decline for good\"
+expect enabled button \"Confirm: Decline for good\" in dialog \"Add partner\"", []);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame(['what' => 'disabled', 'target' => ['button', 'Confirm: Decline for good']], $steps[0]['args']);
+        $this->assertSame(['what' => 'enabled', 'target' => ['button', 'Confirm: Decline for good'], 'within_target' => ['dialog', 'Add partner']], $steps[1]['args']);
+        $this->assertSame('tab', $steps[0]['engine']);
+    }
+
     public function test_a_check_can_aim_at_one_container_by_its_role_and_name(): void
     {
         // Owner 2026-12-03: "is it possible for expect to target specific elements/containers".

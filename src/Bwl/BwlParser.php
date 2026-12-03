@@ -290,7 +290,7 @@ final class BwlParser
                 + $this->within($t, $form),
             'field' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)]
                 + $this->within($t, $form),
-            'visible', 'no_visible' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
+            'visible', 'no_visible', 'disabled', 'enabled' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
             // v0.11.0 (owner 2026-12-03): dynamic text (a Porter answer, a drafted note) is checked for its MEANING by a
             // model on the queue, which must quote the content word for word to pass.
             'says', 'no_says' => $this->says($t, $form),
