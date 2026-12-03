@@ -37,7 +37,24 @@ class QaUnit extends Model
         'key', 'parent_key', 'level', 'kind', 'source', 'title', 'detail', 'fingerprint',
         'suite_key', 'feature_key', 'excluded_reason', 'retired_at',
         'description', 'audiences', 'edited_fields', 'edited_by', 'edited_at', 'spec', 'builds_on',
+        'review_state', 'work_session_id',
     ];
+
+    /**
+     * Porter generated it (v0.15.0, work sessions): a draft until a reviewer approves it. A curated row (every other
+     * source) has no review state at all.
+     */
+    public const SOURCE_GENERATED = 'generated';
+
+    public const REVIEW_DRAFT = 'draft';
+
+    public const REVIEW_APPROVED = 'approved';
+
+    public const REVIEW_SENT_BACK = 'sent_back';
+
+    public const REVIEW_RETIRED = 'retired';
+
+    public const REVIEW_STATES = [self::REVIEW_DRAFT, self::REVIEW_APPROVED, self::REVIEW_SENT_BACK, self::REVIEW_RETIRED];
 
     /** A check that says what a feature must DO (v0.8.0): it carries a spec and may build on other checks. */
     public const KIND_BEHAVIOUR = 'behaviour';
@@ -69,6 +86,45 @@ class QaUnit extends Model
     public function scopeLive(Builder $q): Builder
     {
         return $q->whereNull('retired_at');
+    }
+
+    /**
+     * What a TESTER may see and test (v0.15.0): every curated row, and a generated one only once a reviewer approved it.
+     * An admin reviewing drafts reads without this scope.
+     */
+    public function scopeVisibleToTesters(Builder $q): Builder
+    {
+        return $q->where(fn (Builder $w) => $w->whereNull('review_state')->orWhere('review_state', self::REVIEW_APPROVED));
+    }
+
+    /** Whether a tester may see this row (the same rule as {@see scopeVisibleToTesters}). */
+    public function isVisibleToTesters(): bool
+    {
+        return $this->review_state === null || $this->review_state === self::REVIEW_APPROVED;
+    }
+
+    /**
+     * A curated check always wins (v0.15.0): once a curated row exists under `$key`'s parent with the same title, or a
+     * curated row now holds `$key` itself, any generated twin is retired, and so are its generated walks. Returns how many
+     * rows were retired.
+     */
+    public static function retireGeneratedFor(string $key): int
+    {
+        $curated = self::query()->where('key', $key)->where(fn (Builder $w) => $w->whereNull('review_state'))->first();
+        if ($curated === null) {
+            return 0;
+        }
+        $twins = self::query()->live()->where('source', self::SOURCE_GENERATED)->where('key', '!=', $key)
+            ->where('parent_key', $curated->parent_key)->where('title', $curated->title)->pluck('key');
+        if ($twins->isEmpty()) {
+            return 0;
+        }
+        $now = now();
+        $n = self::query()->whereIn('key', $twins)->update(['review_state' => self::REVIEW_RETIRED, 'retired_at' => $now]);
+        QaWalkScript::query()->whereIn('unit_key', $twins)->whereNull('retired_at')
+            ->update(['review_state' => self::REVIEW_RETIRED, 'retired_at' => $now, 'retired_because' => 'a curated check replaced it']);
+
+        return $n;
     }
 
     public function parent(): BelongsTo

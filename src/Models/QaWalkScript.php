@@ -28,7 +28,8 @@ class QaWalkScript extends Model
 
     protected $table = 'qa_walk_scripts';
 
-    protected $fillable = ['unit_key', 'fingerprint', 'engine', 'script', 'source', 'needs_review', 'written_by', 'retired_at', 'retired_because'];
+    /** `review_state` and `work_session_id` (v0.15.0): a walk Porter generated, with the states on {@see QaUnit}. */
+    protected $fillable = ['unit_key', 'fingerprint', 'engine', 'script', 'source', 'needs_review', 'written_by', 'retired_at', 'retired_because', 'review_state', 'work_session_id'];
 
     protected $casts = ['needs_review' => 'boolean', 'retired_at' => 'datetime'];
 
