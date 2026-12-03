@@ -53,9 +53,12 @@ class QaWalk extends Model
 
     public const LIVE = [self::QUEUED, self::RUNNING, self::PAUSED, self::GUIDED];
 
+    /** A walk played as a demo (2026-12-03): never a verdict, never coverage. Null = a test run. */
+    public const MODE_DEMO = 'demo';
+
     protected $table = 'qa_walks';
 
-    protected $fillable = ['unit_key', 'script_id', 'engine', 'status', 'steps', 'cursor', 'saved', 'started_by', 'acting_as', 'batch_id', 'run_id', 'error', 'started_at', 'ended_at', 'device_id'];
+    protected $fillable = ['unit_key', 'script_id', 'engine', 'status', 'steps', 'cursor', 'saved', 'started_by', 'acting_as', 'batch_id', 'run_id', 'error', 'started_at', 'ended_at', 'device_id', 'mode'];
 
     protected $casts = ['steps' => 'array', 'saved' => 'array', 'cursor' => 'integer', 'started_at' => 'datetime', 'ended_at' => 'datetime'];
 
@@ -71,6 +74,17 @@ class QaWalk extends Model
 
         return self::create(['unit_key' => $check->key, 'script_id' => $source?->id, 'engine' => $engine, 'status' => self::QUEUED,
             'steps' => $script->toArray()['steps'], 'cursor' => 0, 'saved' => [], 'started_by' => $startedBy, 'batch_id' => $batchId]);
+    }
+
+    /** Test runs only: what verdicts and coverage read (a demo run is not a test). */
+    public function scopeTests($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('mode')->orWhere('mode', '!=', self::MODE_DEMO));
+    }
+
+    public function isDemo(): bool
+    {
+        return $this->mode === self::MODE_DEMO;
     }
 
     /** The live tab walk this person started, if any: what their tab resumes on every page load. */
