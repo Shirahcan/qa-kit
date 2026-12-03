@@ -92,6 +92,29 @@ class RegisterServicesTest extends RegisterTestCase
         $claims->claim('feature:notes', 'sofia');
     }
 
+    public function test_a_developer_claim_names_its_fixer_and_a_check_inside_it_finds_them(): void
+    {
+        $claims = app(ClaimService::class);
+        $this->assertNull($claims->fixerFor('route:POST notes#field:body'));
+
+        $claims->claim('feature:notes', 'sofia', QaRun::PHASE_DEV, 'lanre');
+        $this->assertSame('lanre', $claims->fixerFor('route:POST notes#field:body'));
+        $this->assertSame('lanre', $claims->holders('route:POST notes')[0]['fixer']);
+
+        // Renewing without naming one keeps the fixer; naming another changes it.
+        $claims->claim('feature:notes', 'sofia');
+        $this->assertSame('lanre', $claims->fixerFor('route:POST notes'));
+        $claims->claim('feature:notes', 'sofia', QaRun::PHASE_DEV, 'ade');
+        $this->assertSame('ade', $claims->fixerFor('route:POST notes#refuse:422'));
+
+        // A claim that names nobody: the claimer fixes it. A released claim names nobody at all.
+        $claims->release('feature:notes', 'sofia');
+        $claims->claim('route:POST notes', 'ade');
+        $this->assertSame('ade', $claims->fixerFor('route:POST notes#field:body'));
+        $claims->release('route:POST notes', 'ade');
+        $this->assertNull($claims->fixerFor('route:POST notes#field:body'));
+    }
+
     public function test_a_pass_covers_only_linked_and_exercised_atomics_and_staleness_drops_it(): void
     {
         $s = QaScenario::create(['key' => 'S1', 'title' => 's', 'status' => 'approved', 'origin' => 'human']);
