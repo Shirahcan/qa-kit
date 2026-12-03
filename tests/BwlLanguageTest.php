@@ -122,6 +122,22 @@ expect no_text \"Cara Writes\" in \"waiting on a payment-plan decision\"", []);
         $this->assertFalse((new BwlAnalyzer)->check('expect text "Ana" in sidebar "Menu"')->ok(), 'only a known role can be a container.');
     }
 
+    public function test_a_walk_moves_its_own_clock_forward(): void
+    {
+        // Owner 2026-12-03: "a general-purpose fast-forward that naturally triggers the events".
+        $ok = (new BwlAnalyzer)->check("server clock case={case} by=3d
+server clock case={case} by=36h
+server clock case={case} by=2w", ['case'], 'api');
+        $this->assertTrue($ok->ok(), json_encode($ok->toArray()['problems']));
+        $this->assertSame(['op' => 'clock', 'params' => ['case' => '{case}', 'by' => '3d']], $ok->toArray()['steps'][0]['args']);
+        $this->assertSame('server', $ok->toArray()['steps'][0]['engine']);
+
+        $this->assertFalse((new BwlAnalyzer)->check('server clock by=3d', [], 'api')->ok(), 'the case is named');
+        $this->assertFalse((new BwlAnalyzer)->check('server clock case={case} by=-3d', ['case'], 'api')->ok(), 'never back');
+        $this->assertFalse((new BwlAnalyzer)->check('server clock case={case} by=9w', ['case'], 'api')->ok(), 'at most 60 days');
+        $this->assertFalse((new BwlAnalyzer)->check('server clock case={case} by=3', ['case'], 'api')->ok(), 'a unit is given');
+    }
+
     public function test_dynamic_text_is_checked_for_its_meaning(): void
     {
         // Owner 2026-12-03: assert a Porter answer by what it MEANS, judged by a model on the queue.
@@ -203,7 +219,7 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $what => $d) {
             $this->assertStringStartsWith("expect {$what}", $d['form']);
         }
-        $this->assertSame(['make', 'pay', 'run', 'shift_dates', 'simulate'], array_keys(Bwl::serverOps()));
+        $this->assertSame(['make', 'pay', 'run', 'shift_dates', 'clock', 'simulate'], array_keys(Bwl::serverOps()));
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
     }
 
