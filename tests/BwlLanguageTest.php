@@ -140,6 +140,16 @@ expect no_visible button \"Mark paid\"", []);
         $this->assertStringContainsString('consultant={consultant}', (new BwlAnalyzer)->check('server pay what=renewal')->toArray()['problems'][0]['message']);
     }
 
+    public function test_a_guest_pays_a_link_they_were_emailed_and_the_link_key_is_saved(): void
+    {
+        $script = (new BwlAnalyzer)->check("server pay what=sponsor_link to=sponsor.ab12@qa.portify.test as=token
+as guest
+call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $this->assertFalse((new BwlAnalyzer)->check('as somebody')->ok(), 'a bare word other than guest still names nobody');
+    }
+
     public function test_on_the_server_a_step_that_needs_the_tab_is_a_note_not_an_error(): void
     {
         $script = (new BwlAnalyzer)->check("as maria.client@example.com\nclick button \"Send request\"\nexpect text \"under review\"", [], 'api');

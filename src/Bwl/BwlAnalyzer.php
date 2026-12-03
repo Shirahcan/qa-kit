@@ -30,6 +30,8 @@ final class BwlAnalyzer
             // Who: an email, a saved name ({client}), or (who is told) every admin. A role word or a placeholder names
             // nobody the server can find (v0.9.5).
             $who = match (true) {
+                // `as guest`: nobody signed in, the way a payer with no account opens their link (v0.10.10).
+                $step->verb === 'as' && ($step->args['person'] ?? '') === 'guest' => null,
                 $step->verb === 'as' => [(string) ($step->args['person'] ?? ''), false],
                 $step->verb === 'expect' && in_array($step->args['what'] ?? null, ['email', 'no_email', 'notification'], true)
                     => [(string) ($step->args['params']['to'] ?? ''), true],
@@ -51,9 +53,16 @@ final class BwlAnalyzer
                     }
                 } elseif ($op === 'run' && empty($step->args['params']['command'])) {
                     $problems[] = new BwlProblem($step->line, 'Name the scheduled check: server run instalments:advance');
-                } elseif ($op === 'pay' && empty($step->args['params']['case']) && empty($step->args['params']['consultant'])) {
-                    // A payment belongs to a case, or (a consultant's own subscription) to the consultant (2026-12-02).
-                    $problems[] = new BwlProblem($step->line, "Say what is paid for: server pay case={case} ..., or for a consultant's own subscription, server pay what=... consultant={consultant}");
+                } elseif ($op === 'pay') {
+                    // A payment belongs to a case, a consultant's own subscription, a client's own subscription, or (a
+                    // guest paying a link they were emailed) the address it went to (2026-12-02, v0.10.10).
+                    $p = $step->args['params'];
+                    if (empty($p['case']) && empty($p['consultant']) && empty($p['client']) && empty($p['to'])) {
+                        $problems[] = new BwlProblem($step->line, "Say what is paid for: server pay case={case} ..., a consultant's own subscription what=... consultant={consultant}, a client's own subscription what=tracker client={client}, or a link someone was emailed what=sponsor_link to=<their address>");
+                    }
+                    if (! empty($p['as'])) {
+                        $known[$p['as']] = true;
+                    }
                 } elseif (in_array($op, ['shift_dates', 'simulate'], true) && empty($step->args['params']['case'])) {
                     $problems[] = new BwlProblem($step->line, "Say which test case: server {$op} case={case} ...");
                 }
