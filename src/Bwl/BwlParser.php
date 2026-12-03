@@ -243,8 +243,12 @@ final class BwlParser
                 + $this->within($t, $form),
             'text', 'no_text' => ['words' => $this->quoted($t, 'the words', $form)]
                 + $this->within($t, $form),
-            'field' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
-            'visible', 'no_visible' => ['target' => $this->target($t, $form)],
+            'field' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)]
+                + $this->within($t, $form),
+            'visible', 'no_visible' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
+            // v0.11.0 (owner 2026-12-03): dynamic text (a Porter answer, a drafted note) is checked for its MEANING by a
+            // model on the queue, which must quote the content word for word to pass.
+            'says', 'no_says' => $this->says($t, $form),
             'request' => $this->request($t, $form),
             'no_console_errors' => [],
             'record' => $this->record($t, $form),
@@ -252,15 +256,58 @@ final class BwlParser
         };
     }
 
-    /** @return array{within?: string} an optional `in "<words>"`: one banner, card or section */
+    /**
+     * An optional `in`: `in "<words>"` (the banner, card or section holding those words) or, since v0.11.0,
+     * `in <role> "<name>"` (exactly one container found by its role and accessible name: in dialog "Message your
+     * consultant", in row "Cara Writes", in region "Porter"). Owner 2026-12-03: "target specific elements/containers".
+     *
+     * @return array{within?: string, within_target?: array{0: string, 1: string}}
+     */
     private function within(array &$t, string $form): array
     {
         if (($t[0]['v'] ?? null) !== 'in' || ($t[0]['q'] ?? false)) {
             return [];
         }
         array_shift($t);
+        if (($t[0]['q'] ?? true) === false) {
+            return ['within_target' => $this->target($t, $form)];
+        }
 
         return ['within' => $this->quoted($t, 'the words of the banner, card or section', $form)];
+    }
+
+    /**
+     * `expect says|no_says "<claim>" [about "<question>"] [in ...] [from <source>]`, the optional parts in any order.
+     * `from` (server walks): `response` (the last call's answer), `response:<path>` (one field of it), or
+     * `"record:Model.field where ..."` (text the product saved).
+     *
+     * @return array{claim: string, about?: string, within?: string, within_target?: array{0: string, 1: string}, from?: string}
+     */
+    private function says(array &$t, string $form): array
+    {
+        $out = ['claim' => $this->quoted($t, 'what the content must (or must not) convey', $form)];
+        while ($t !== []) {
+            $key = $t[0]['q'] ? null : $t[0]['v'];
+            if ($key === 'about' && ! isset($out['about'])) {
+                array_shift($t);
+                $out['about'] = $this->quoted($t, 'the question or context', $form);
+            } elseif ($key === 'in' && ! isset($out['within']) && ! isset($out['within_target'])) {
+                $out += $this->within($t, $form);
+            } elseif ($key === 'from' && ! isset($out['from'])) {
+                array_shift($t);
+                $source = array_shift($t);
+                if ($source === null || $source['v'] === ''
+                    || (! $source['q'] && $source['v'] !== 'response' && ! str_starts_with($source['v'], 'response:'))
+                    || ($source['q'] && ! str_starts_with($source['v'], 'record:'))) {
+                    throw new \InvalidArgumentException('After from, say response, response:<path> or "record:Model.field where ...". The form is: '.$form);
+                }
+                $out['from'] = $source['v'];
+            } else {
+                throw new \InvalidArgumentException('"'.$t[0]['v'].'" is not part of this check. The form is: '.$form);
+            }
+        }
+
+        return $out;
     }
 
     /** @return array{method: string, path: string, status: int} */

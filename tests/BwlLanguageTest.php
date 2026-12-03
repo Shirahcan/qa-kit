@@ -107,6 +107,38 @@ expect no_visible button \"Mark paid\"", []);
         $this->assertSame('tab', $steps[1]['engine']);
     }
 
+    public function test_a_check_can_aim_at_one_container_by_its_role_and_name(): void
+    {
+        // Owner 2026-12-03: "is it possible for expect to target specific elements/containers".
+        $script = (new BwlAnalyzer)->check("expect text \"Cara Writes\" in dialog \"Message your consultant\"
+expect visible button \"Send\" in dialog \"Message your consultant\"
+expect no_text \"Cara Writes\" in \"waiting on a payment-plan decision\"", []);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame(['what' => 'text', 'words' => 'Cara Writes', 'within_target' => ['dialog', 'Message your consultant']], $steps[0]['args']);
+        $this->assertSame(['what' => 'visible', 'target' => ['button', 'Send'], 'within_target' => ['dialog', 'Message your consultant']], $steps[1]['args']);
+        $this->assertSame(['what' => 'no_text', 'words' => 'Cara Writes', 'within' => 'waiting on a payment-plan decision'], $steps[2]['args'], 'the words form is unchanged');
+        $this->assertFalse((new BwlAnalyzer)->check('expect text "Ana" in sidebar "Menu"')->ok(), 'only a known role can be a container.');
+    }
+
+    public function test_dynamic_text_is_checked_for_its_meaning(): void
+    {
+        // Owner 2026-12-03: assert a Porter answer by what it MEANS, judged by a model on the queue.
+        $script = (new BwlAnalyzer)->check("expect says \"the passport copy is still missing\" about \"what is left on my file?\" from response:data.message.content
+expect no_says \"names the employer's flag\" in region \"Porter\"
+expect says \"a short summary of the funds letter\" from \"record:ConversationNote.body where conversation_id={thread}\"", ['thread']);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame(['what' => 'says', 'claim' => 'the passport copy is still missing', 'about' => 'what is left on my file?', 'from' => 'response:data.message.content'], $steps[0]['args']);
+        $this->assertSame(['what' => 'no_says', 'claim' => "names the employer's flag", 'within_target' => ['region', 'Porter']], $steps[1]['args']);
+        $this->assertSame('record:ConversationNote.body where conversation_id={thread}', $steps[2]['args']['from']);
+        $this->assertFalse((new BwlAnalyzer)->check('expect says')->ok(), 'says needs what the content must convey.');
+        $this->assertFalse((new BwlAnalyzer)->check('expect says "x" from somewhere')->ok(), 'from names response or a record.');
+        $this->assertFalse((new BwlAnalyzer)->check('expect says "x" loudly')->ok(), 'an unknown word is named.');
+    }
+
     public function test_every_problem_is_located_and_says_how_to_fix_it(): void
     {
         $script = (new BwlAnalyzer)->check(implode("\n", [
