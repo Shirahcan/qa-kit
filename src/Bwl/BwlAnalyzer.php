@@ -66,9 +66,6 @@ final class BwlAnalyzer
                 } elseif ($op === 'clock') {
                     // v0.12.0 (owner 2026-12-03): the walk's own clock moves on; time never goes back, at most 60 days.
                     $p = $step->args['params'];
-                    if (empty($p['case'])) {
-                        $problems[] = new BwlProblem($step->line, 'Say which test case the scheduled checks act on: server clock case={case} by=3d');
-                    }
                     if (preg_match('/^([1-9]\d*)([hdw])$/', (string) ($p['by'] ?? ''), $m) !== 1
                         || (int) $m[1] * ['h' => 1, 'd' => 24, 'w' => 168][$m[2]] > 60 * 24) {
                         $problems[] = new BwlProblem($step->line, 'Say how far to move the clock, forward and at most 60 days: by=36h, by=3d or by=2w');

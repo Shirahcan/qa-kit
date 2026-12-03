@@ -143,7 +143,8 @@ server clock case={case} by=2w", ['case'], 'api');
         $this->assertSame(['op' => 'clock', 'params' => ['case' => '{case}', 'by' => '3d']], $ok->toArray()['steps'][0]['args']);
         $this->assertSame('server', $ok->toArray()['steps'][0]['engine']);
 
-        $this->assertFalse((new BwlAnalyzer)->check('server clock by=3d', [], 'api')->ok(), 'the case is named');
+        // v0.14.0: the case is optional; a replayed command taking --walk is limited to the walk's own records.
+        $this->assertTrue((new BwlAnalyzer)->check('server clock by=3d', [], 'api')->ok(), 'no case needed');
         $this->assertFalse((new BwlAnalyzer)->check('server clock case={case} by=-3d', ['case'], 'api')->ok(), 'never back');
         $this->assertFalse((new BwlAnalyzer)->check('server clock case={case} by=9w', ['case'], 'api')->ok(), 'at most 60 days');
         $this->assertFalse((new BwlAnalyzer)->check('server clock case={case} by=3', ['case'], 'api')->ok(), 'a unit is given');
