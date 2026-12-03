@@ -122,6 +122,17 @@ expect no_text \"Cara Writes\" in \"waiting on a payment-plan decision\"", []);
         $this->assertFalse((new BwlAnalyzer)->check('expect text "Ana" in sidebar "Menu"')->ok(), 'only a known role can be a container.');
     }
 
+    public function test_a_field_of_the_last_answer_is_expected_and_a_row_is_picked_by_its_own_field(): void
+    {
+        $ok = (new BwlAnalyzer)->check("as {me}
+call GET /api/x
+expect response data.rows[conversation_id={conv}].late.status = \"late\"", ['conv', 'me'], 'api');
+        $this->assertTrue($ok->ok(), json_encode($ok->toArray()['problems']));
+        $this->assertSame(['what' => 'response', 'path' => 'data.rows[conversation_id={conv}].late.status', 'value' => 'late'], $ok->toArray()['steps'][2]['args']);
+        $this->assertSame('server', $ok->toArray()['steps'][2]['engine']);
+        $this->assertFalse((new BwlAnalyzer)->check('expect response data.id', [], 'api')->ok(), 'the value is given');
+    }
+
     public function test_a_walk_moves_its_own_clock_forward(): void
     {
         // Owner 2026-12-03: "a general-purpose fast-forward that naturally triggers the events".

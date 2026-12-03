@@ -250,6 +250,8 @@ final class BwlParser
             // model on the queue, which must quote the content word for word to pass.
             'says', 'no_says' => $this->says($t, $form),
             'request' => $this->request($t, $form),
+            // v0.13.0: one field of the last call's answer; rows[field=value] picks the row (owner 2026-12-03).
+            'response' => ['path' => $this->word($t, 'the path in the answer', $form), 'value' => $this->after($t, '=', 'the value', $form)],
             'no_console_errors' => [],
             'record' => $this->record($t, $form),
             'email', 'no_email', 'notification' => ['params' => $this->params($t, $form)],
