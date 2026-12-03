@@ -4,13 +4,13 @@
   "roles": ["button", "link", "textbox", "combobox", "checkbox", "radio", "switch", "tab", "menuitem", "option", "heading", "dialog", "region", "row", "cell", "img", "label", "text"],
   "verbs": {
     "as": {
-      "kind": "action", "engine": "both",
+      "kind": "action", "read_only": true, "engine": "both",
       "form": "as <person>",
       "args": [{"name": "person", "type": "person"}],
       "says": "Act as this test person from here on (by email or a saved {name}). In the tab the admin impersonates them; the walk resumes after the reload."
     },
     "goto": {
-      "kind": "action", "engine": "both",
+      "kind": "action", "read_only": true, "engine": "both",
       "form": "goto <path>",
       "args": [{"name": "path", "type": "path"}],
       "says": "Open a page of the product by its path, e.g. goto /client/cases/{case}/journey."
@@ -70,10 +70,28 @@
       "says": "Press a key on the focused element: Enter, Escape, Tab, ArrowDown ..."
     },
     "wait_for": {
-      "kind": "action", "engine": "tab",
+      "kind": "action", "read_only": true, "engine": "tab",
       "form": "wait_for <role> \"<name>\"",
       "args": [{"name": "target", "type": "target"}],
       "says": "Wait (up to 20 seconds) until something appears, e.g. wait_for text \"under review\"."
+    },
+    "look": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "look [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]",
+      "args": [],
+      "says": "Read the page as it is now (v0.16.0, Porter work sessions): its headings, words, labels, fields, buttons and links, each with its role and accessible name. With in, only inside that banner, card or section. Changes nothing."
+    },
+    "watch": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "watch click <role> \"<name>\"",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "Find out what pressing something WOULD send, without sending it (v0.16.0): the tab records each request the click starts (method, path, body field names) and cancels it before it leaves, so nothing is saved. A link is read, not followed."
+    },
+    "console": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "console",
+      "args": [],
+      "says": "Read the browser console's errors and warnings so far on this page (v0.16.0). Changes nothing."
     },
     "save": {
       "kind": "action", "engine": "both",

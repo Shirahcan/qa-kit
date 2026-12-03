@@ -82,6 +82,26 @@ final class BwlAnalyzer
         return $script->with($problems);
     }
 
+    /**
+     * The steps of a script that could CHANGE something (v0.16.0, Porter work sessions): every step whose verb is not
+     * marked `read_only` in verbs.json. A browse script Porter writes to read a page must come back with none.
+     *
+     * @return list<BwlProblem>
+     */
+    public function readOnlyProblems(BwlScript $script): array
+    {
+        $verbs = Bwl::verbs();
+        $allowed = array_keys(array_filter($verbs, fn ($v) => ($v['read_only'] ?? false) === true));
+        $problems = [];
+        foreach ($script->steps as $step) {
+            if (($verbs[$step->verb]['read_only'] ?? false) !== true) {
+                $problems[] = new BwlProblem($step->line, "\"{$step->verb}\" can change something, so it cannot be used to read a page. Use only: ".implode(', ', $allowed).'.');
+            }
+        }
+
+        return $problems;
+    }
+
     /** One call: parse, then analyze. */
     public function check(string $source, array $given = [], string $engine = 'tab'): BwlScript
     {

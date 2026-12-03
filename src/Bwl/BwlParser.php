@@ -50,12 +50,28 @@ final class BwlParser
             'call' => $this->call($t, $form),
             'server' => $this->server($t, $form),
             'expect' => $this->expect($t),
+            // Read verbs (v0.16.0, Porter work sessions): they change nothing.
+            'look' => $this->within($t, $form),
+            'watch' => $this->watch($t, $form),
+            'console' => [],
         };
         if ($t !== []) {
             throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
         }
 
         return new BwlStep($line, $verb, $args, $text);
+    }
+
+    /** `watch click <role> "<name>"`: only a click can be watched (what it would send, cancelled before it leaves). */
+    private function watch(array &$t, string $form): array
+    {
+        $what = strtolower((string) ($t[0]['v'] ?? ''));
+        if ($what !== 'click' || ($t[0]['q'] ?? false)) {
+            throw new \InvalidArgumentException('Only a click can be watched. The form is: '.$form);
+        }
+        array_shift($t);
+
+        return ['action' => 'click', 'target' => $this->target($t, $form)];
     }
 
     /** @return list<array{v: string, q: bool}> words and "quoted strings" (\" inside quotes) */
