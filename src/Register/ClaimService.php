@@ -60,14 +60,25 @@ class ClaimService
      */
     public function fixerFor(string $key): ?string
     {
+        return $this->fixerClaim($key)?->fixer();
+    }
+
+    /**
+     * The developer claim that decides who fixes this key: of the active developer claims on it or above it, one that
+     * NAMES a fixer wins over one that does not (running a single check claims it for the runner, and that must not
+     * override the fixer a feature's claimer chose), then the most recent. Its `unit_key` says whether the fixer was
+     * named for a whole feature or for this one thing.
+     */
+    public function fixerClaim(string $key): ?QaClaim
+    {
         $unit = QaUnit::query()->where('key', $key)->first();
         if ($unit === null) {
             return null;
         }
         $above = array_values(array_unique(array_filter(array_merge([$unit->key, $unit->parent_key, $unit->feature_key, $unit->suite_key], $unit->ancestorKeys()))));
-        $claim = QaClaim::query()->active()->where('phase', QaRun::PHASE_DEV)->whereIn('unit_key', $above)->orderByDesc('claimed_at')->first();
 
-        return $claim?->fixer();
+        return QaClaim::query()->active()->where('phase', QaRun::PHASE_DEV)->whereIn('unit_key', $above)
+            ->orderByRaw('fixer_user_id is null')->orderByDesc('claimed_at')->first();
     }
 
     /** @return list<array{unit_key: string, tester: string, fixer: string, phase: string, expires_at: string}> who holds this key, or anything above or below it, in either phase */

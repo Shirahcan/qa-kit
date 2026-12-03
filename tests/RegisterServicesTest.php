@@ -107,6 +107,12 @@ class RegisterServicesTest extends RegisterTestCase
         $claims->claim('feature:notes', 'sofia', QaRun::PHASE_DEV, 'ade');
         $this->assertSame('ade', $claims->fixerFor('route:POST notes#refuse:422'));
 
+        // Running one check claims it for the runner, naming nobody: the feature's named fixer still decides.
+        $claims->claim('route:POST notes', 'sofia');
+        $this->assertSame('ade', $claims->fixerFor('route:POST notes#field:body'));
+        $this->assertSame('feature:notes', $claims->fixerClaim('route:POST notes#field:body')->unit_key);
+        $claims->release('route:POST notes', 'sofia');
+
         // A claim that names nobody: the claimer fixes it. A released claim names nobody at all.
         $claims->release('feature:notes', 'sofia');
         $claims->claim('route:POST notes', 'ade');
