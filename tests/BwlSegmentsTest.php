@@ -1,0 +1,62 @@
+<?php
+
+namespace Shirahcan\QaKit\Tests;
+
+use PHPUnit\Framework\TestCase;
+use Shirahcan\QaKit\Bwl\BwlParser;
+use Shirahcan\QaKit\Bwl\BwlSegments;
+
+/** A walk cut at each goto, pinned to the page record it was written from (owner 2026-12-04, page by page). */
+final class BwlSegmentsTest extends TestCase
+{
+    private const WALK = <<<'BWL'
+# read: page #12, page #20
+server make create_test_person as=client
+server make create_test_case client={client} as=case
+as {client}
+# page #12
+goto /client/cases/{case}/journey
+say "The client says who it is for"
+click button "No, it is for me"
+click button "Continue"
+expect request POST /api/proxy/v1/client/cases/{case}/who-for -> 200
+
+goto /client/cases/{case}/journey/declaration-and-signature
+type textbox "Type your full legal name" = "Priya Nair"
+expect text "Declaration & Signature"
+expect record CaseAgreement where case_id={case} status=signed
+expect email to={client} template=agreement-signed-notification
+BWL;
+
+    public function test_a_walk_is_cut_at_each_goto_with_its_pin_and_person(): void
+    {
+        $s = BwlSegments::of(self::WALK);
+
+        $this->assertCount(3, $s);
+        [$journey, $declaration, $off] = $s;
+        $this->assertTrue($journey['page']);
+        $this->assertSame('/client/cases/{case}/journey', $journey['path']);
+        $this->assertSame(12, $journey['pin']);
+        $this->assertSame('{client}', $journey['as']);
+        $this->assertSame([6, 7, 8, 9, 10], $journey['lines'], 'the caption and the request it sends belong to the page');
+        $this->assertNull($declaration['pin'], 'a blank line is skipped, and no pin is no pin');
+        $this->assertSame([12, 13, 14], $declaration['lines']);
+        $this->assertFalse($off['page']);
+        $this->assertSame([2, 3, 4, 15, 16], $off['lines'], 'server, as, records and emails keep their line numbers off the page');
+    }
+
+    public function test_a_page_step_names_its_label(): void
+    {
+        $steps = (new BwlParser)->parse("click button \"No, it is for me\"\nexpect text \"Shirah\"\nexpect visible button \"Continue\"\nlook")->steps;
+
+        $this->assertSame(['No, it is for me', 'Shirah', 'Continue', null], array_map([BwlSegments::class, 'label'], $steps));
+    }
+
+    public function test_a_walk_with_no_goto_is_one_off_page_segment(): void
+    {
+        $s = BwlSegments::of("server make create_test_case as=case\nexpect record CaseModel where id={case}");
+
+        $this->assertCount(1, $s);
+        $this->assertFalse($s[0]['page']);
+    }
+}
