@@ -45,6 +45,15 @@ BWL;
         $this->assertSame([2, 3, 4, 15, 16], $off['lines'], 'server, as, records and emails keep their line numbers off the page');
     }
 
+    public function test_a_screen_change_on_one_page_is_re_pinned(): void
+    {
+        $s = BwlSegments::of("# page #12\ngoto /client/cases/{case}/journey\nclick button \"Continue\"\n# page #15\nclick button \"I've Read the Agreement\"\n\n# page #20\n\ngoto /client/cases/{case}/journey/declaration-and-signature\nexpect text \"Declaration\"");
+
+        $this->assertSame([12, 15], $s[0]['pins'], 'the journey changed screen: two records');
+        $this->assertSame([20], $s[1]['pins'], 'a pin before the next goto is that goto\'s, even across blank lines');
+        $this->assertSame(20, $s[1]['pin']);
+    }
+
     public function test_a_page_step_names_its_label(): void
     {
         $steps = (new BwlParser)->parse("click button \"No, it is for me\"\nexpect text \"Shirah\"\nexpect visible button \"Continue\"\nlook")->steps;

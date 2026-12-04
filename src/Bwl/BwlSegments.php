@@ -20,7 +20,7 @@ final class BwlSegments
     private const ALSO_ON_THE_PAGE = ['say', 'says', 'no_says', 'request'];
 
     /**
-     * @return list<array{page: bool, path: ?string, pin: ?int, as: ?string, lines: list<int>, steps: list<BwlStep>}>
+     * @return list<array{page: bool, path: ?string, pin: ?int, pins: list<int>, as: ?string, lines: list<int>, steps: list<BwlStep>}>
      *   page segments in walk order, then the off-page segment (when it has lines)
      */
     public static function of(string $script): array
@@ -56,6 +56,26 @@ final class BwlSegments
         if ($current !== null) {
             $pages[] = $current;
         }
+        // A page that changes screen without a new goto (the journey: a question, then the agreement) is re-pinned by a
+        // `# page #<n>` comment between its lines: `pins` lists every record the segment's lines were written from.
+        $comments = [];
+        foreach ($raw as $i => $text) {
+            if (preg_match('/^\s*#\s*page\s*#?\s*(\d+)\s*$/i', $text, $m) === 1) {
+                $comments[$i + 1] = (int) $m[1];
+            }
+        }
+        foreach ($pages as $k => $seg) {
+            $from = $seg['lines'][0];
+            $to = isset($pages[$k + 1]) ? $pages[$k + 1]['lines'][0] : PHP_INT_MAX;
+            $pins = $seg['pin'] !== null ? [$seg['pin']] : [];
+            foreach ($comments as $line => $seq) {
+                if ($line > $from && $line < $to && ! self::isPinOf($raw, $line, $to)) {
+                    $pins[] = $seq;
+                }
+            }
+            $pages[$k]['pins'] = array_values(array_unique($pins));
+        }
+        $off['pins'] = [];
 
         return $off['lines'] === [] ? $pages : [...$pages, $off];
     }
@@ -82,6 +102,21 @@ final class BwlSegments
         }
 
         return null;
+    }
+
+    /** Whether the comment on `$line` is the pin of the goto on `$gotoLine` (only blank lines between them). */
+    private static function isPinOf(array $raw, int $line, int $gotoLine): bool
+    {
+        if ($gotoLine === PHP_INT_MAX) {
+            return false;
+        }
+        for ($i = $line; $i < $gotoLine - 1; $i++) {
+            if (trim($raw[$i] ?? '') !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** The `# page #<n>` pin on the nearest non-blank line above `$line` (1-based), or null. */
