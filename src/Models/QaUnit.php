@@ -97,6 +97,103 @@ class QaUnit extends Model
         return $q->where(fn (Builder $w) => $w->whereNull('review_state')->orWhere('review_state', self::REVIEW_APPROVED));
     }
 
+    public const CURATION_CURATED = 'curated';
+
+    public const CURATION_DRAFT = 'draft';
+
+    public const CURATION_PAUSED = 'paused';
+
+    /**
+     * How ready this node is to be tested (v0.22.0): `curated` (its checks were rewritten and walked), `draft` (a first
+     * draft) or `paused` (set aside, with a note). Declared on the map as `curation` on an area or feature, read from
+     * `detail`; a node that says nothing takes the nearest feature or suite above it that does, and with none the
+     * product's `qa-kit.curation.default` (`curated` here, so a product that never declares one is unaffected).
+     *
+     * A unit or check takes its feature's state. A suite is `curated` only when every feature in it is, `paused` when it
+     * says so, and otherwise `draft`. A generated row a reviewer approved counts as curated: it was reviewed.
+     *
+     * @return array{state: string, note: ?string, from: ?string}
+     */
+    public function curation(): array
+    {
+        if ($this->source === self::SOURCE_GENERATED && $this->review_state === self::REVIEW_APPROVED) {
+            return ['state' => self::CURATION_CURATED, 'note' => null, 'from' => $this->key];
+        }
+        if ($this->level === self::LEVEL_SUITE) {
+            return $this->suiteCuration();
+        }
+        $start = $this->level === self::LEVEL_FEATURE ? $this : null;
+        if ($start === null) {
+            $owner = $this->feature_key ?: $this->suite_key;
+            $start = $owner !== null ? self::query()->where('key', $owner)->first() : null;
+            if ($start !== null && $start->level === self::LEVEL_SUITE) {
+                return self::declared($start) ?? self::defaultCuration();
+            }
+        }
+
+        return $start !== null ? $start->featureCuration() : self::defaultCuration();
+    }
+
+    /** Whether a tester may claim this node: only a curated one (draft and paused are visible, not claimable). */
+    public function isClaimable(): bool
+    {
+        return $this->curation()['state'] === self::CURATION_CURATED;
+    }
+
+    /** @return array{state: string, note: ?string, from: ?string} */
+    private function featureCuration(): array
+    {
+        $node = $this;
+        for ($depth = 0; $node !== null && $depth < 10; $depth++) {
+            if (($found = self::declared($node)) !== null) {
+                return $found;
+            }
+            $node = $node->parent_key !== null ? self::query()->where('key', $node->parent_key)->first() : null;
+        }
+
+        return self::defaultCuration();
+    }
+
+    /** @return array{state: string, note: ?string, from: ?string} */
+    private function suiteCuration(): array
+    {
+        $own = self::declared($this);
+        if ($own !== null && $own['state'] === self::CURATION_PAUSED) {
+            return $own;
+        }
+        $features = self::query()->live()->where('level', self::LEVEL_FEATURE)->where('suite_key', $this->key)->get();
+        if ($features->isEmpty()) {
+            return $own ?? self::defaultCuration();
+        }
+        foreach ($features as $f) {
+            if ($f->featureCuration()['state'] !== self::CURATION_CURATED) {
+                return ['state' => self::CURATION_DRAFT, 'note' => 'Some of its features are still drafts: claim a curated feature instead.', 'from' => $this->key];
+            }
+        }
+
+        return ['state' => self::CURATION_CURATED, 'note' => null, 'from' => $this->key];
+    }
+
+    /** @return array{state: string, note: ?string, from: ?string}|null */
+    private static function declared(self $node): ?array
+    {
+        $detail = (array) $node->detail;
+        $state = $detail['curation'] ?? null;
+
+        return in_array($state, [self::CURATION_CURATED, self::CURATION_DRAFT, self::CURATION_PAUSED], true)
+            ? ['state' => $state, 'note' => isset($detail['curation_note']) ? (string) $detail['curation_note'] : null, 'from' => $node->key]
+            : null;
+    }
+
+    /** @return array{state: string, note: ?string, from: ?string} */
+    private static function defaultCuration(): array
+    {
+        $state = (string) config('qa-kit.curation.default', self::CURATION_CURATED);
+
+        return ['state' => in_array($state, [self::CURATION_CURATED, self::CURATION_DRAFT, self::CURATION_PAUSED], true) ? $state : self::CURATION_CURATED,
+            'note' => null, 'from' => null];
+    }
+
     /** Whether a tester may see this row (the same rule as {@see scopeVisibleToTesters}). */
     public function isVisibleToTesters(): bool
     {
