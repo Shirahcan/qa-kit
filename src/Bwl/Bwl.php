@@ -35,29 +35,13 @@ final class Bwl
         return self::definition()['server_ops'];
     }
 
-    /** @var array<string, string> the product's party actions for `server act` (name => what it does), set at boot */
-    private static array $actions = [];
-
-    /**
-     * The product names the party actions `server act` can run (2026-12-04): each a name and its full description
-     * (who does it, its fields, what it causes). Called by the product at boot; the analyzer and the spec read it.
-     *
-     * @param  array<string, string>  $actions
-     */
-    public static function useActions(array $actions): void
-    {
-        ksort($actions);
-        self::$actions = $actions;
-    }
-
-    /** @return array<string, string> */
-    public static function actions(): array
-    {
-        return self::$actions;
-    }
-
     /** The parties a saved case carries, read as {case}.<party> (2026-12-04). */
     public const PARTIES = ['client', 'consultant', 'employer', 'sponsor'];
+
+    /** What a silent part may hold (2026-12-04): requests as its person, and checks of what they caused. */
+    public const SILENT_VERBS = ['call', 'save', 'server', 'say'];
+
+    public const SILENT_EXPECTS = ['response', 'request', 'record', 'email', 'no_email', 'notification', 'says', 'no_says'];
 
     /** @return array<string, array<string, mixed>> */
     public static function expectations(): array

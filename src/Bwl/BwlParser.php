@@ -58,6 +58,8 @@ final class BwlParser
             'scenario' => $this->scenario($t, $form),
             // 2026-12-04: a demo shows another party's result: the page again, and the email they were sent.
             'reload' => [],
+            'silently' => ['person' => $this->silently($t, $form)],
+            'end' => ['what' => $this->ended($t, $form)],
             'show' => $this->show($t, $form),
         };
         if ($t !== []) {
@@ -65,6 +67,28 @@ final class BwlParser
         }
 
         return new BwlStep($line, $verb, $args, $text);
+    }
+
+    /** `silently as <person>`: the person a silent part acts as. */
+    private function silently(array &$t, string $form): string
+    {
+        if (strtolower((string) ($t[0]['v'] ?? '')) !== 'as' || ($t[0]['q'] ?? false)) {
+            throw new \InvalidArgumentException('Say who acts: '.$form);
+        }
+        array_shift($t);
+
+        return $this->word($t, 'the person (an email, a saved {name} or {case}.consultant)', $form);
+    }
+
+    /** `end silently`: only a silent part is ended. */
+    private function ended(array &$t, string $form): string
+    {
+        $what = strtolower($this->word($t, 'what ends (silently)', $form));
+        if ($what !== 'silently') {
+            throw new \InvalidArgumentException("\"end {$what}\" ends nothing. The form is: {$form}");
+        }
+
+        return $what;
     }
 
     /** `show email to=<person> template=<slug>`: the email this walk sent, shown in a demo (checked in a test run). */
@@ -273,11 +297,9 @@ final class BwlParser
     /** @return array{op: string, params: array<string, string>} */
     private function server(array &$t, string $form): array
     {
-        $op = $this->word($t, 'the server step (make, pay, run, shift_dates, simulate, clock, act)', $form);
+        $op = $this->word($t, 'the server step (make, pay, run, shift_dates, simulate, clock)', $form);
         $first = [];
-        if ($op === 'act' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
-            $first = ['action' => array_shift($t)['v']];
-        } elseif ($op === 'run' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
+        if ($op === 'run' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
             $first = ['command' => array_shift($t)['v']];
         } elseif ($op === 'make' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
             $first = ['operation' => array_shift($t)['v']];

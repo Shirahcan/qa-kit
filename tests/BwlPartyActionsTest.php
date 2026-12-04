@@ -3,49 +3,66 @@
 namespace Shirahcan\QaKit\Tests;
 
 use PHPUnit\Framework\TestCase;
-use Shirahcan\QaKit\Bwl\Bwl;
 use Shirahcan\QaKit\Bwl\BwlAnalyzer;
 use Shirahcan\QaKit\Bwl\BwlParser;
-use Shirahcan\QaKit\Bwl\BwlSpec;
 
-/** 2026-12-04: another party's part in a demo: server act, as {case}.party, show email, reload. */
+/**
+ * 2026-12-04 (owner): another party's part in a demo. A silent part (silently as ... end silently) makes requests as
+ * that person off screen, so no new op is crafted per action; as {case}.party, show email and reload show the result.
+ */
 class BwlPartyActionsTest extends TestCase
 {
-    protected function tearDown(): void
-    {
-        Bwl::useActions([]);
-    }
-
+    /** @return list<string> */
     private function problems(string $src): array
     {
-        return array_map(fn ($p) => $p->message, (new BwlAnalyzer)->check($src, ['case'])->problems);
+        return array_map(fn ($p) => $p->message, array_filter((new BwlAnalyzer)->check($src, ['case', 'admin'])->problems, fn ($p) => $p->severity === 'error'));
     }
 
-    public function test_server_act_parses_its_action_and_fields(): void
+    public function test_a_silent_part_parses(): void
     {
-        $s = (new BwlParser)->parse('server act approve_instalment_request case={case} save=admin');
+        $s = (new BwlParser)->parse("silently as {admin}\ncall POST /api/v1/admin/instalment-requests/{request}/approve note=ok\nend silently");
         $this->assertSame([], $s->problems);
-        $this->assertSame(['op' => 'act', 'params' => ['action' => 'approve_instalment_request', 'case' => '{case}', 'save' => 'admin']], $s->steps[0]->args);
+        $this->assertSame(['person' => '{admin}'], $s->steps[0]->args);
+        $this->assertSame(['what' => 'silently'], $s->steps[2]->args);
     }
 
-    public function test_an_action_the_product_does_not_have_is_named_with_the_ones_it_has(): void
+    public function test_a_closed_silent_part_with_requests_and_checks_is_valid(): void
     {
-        Bwl::useActions(['approve_instalment_request' => 'An admin approves.', 'decline_instalment_request' => 'An admin declines.']);
-        $p = $this->problems('server act approve_everything case={case}');
+        $this->assertSame([], $this->problems(implode("\n", [
+            'silently as {case}.consultant',
+            'say "The consultant accepts the case"',
+            'call POST /api/v1/consultant/cases/{case}/accept',
+            'expect response data.status = accepted',
+            'expect email to={case}.client template=case-accepted',
+            'end silently',
+            'reload',
+        ])));
+    }
+
+    public function test_an_unclosed_silent_part_makes_the_walk_invalid(): void
+    {
+        $p = $this->problems("silently as {admin}\ncall POST /api/v1/x");
         $this->assertCount(1, $p);
-        $this->assertStringContainsString('approve_instalment_request, decline_instalment_request', $p[0]);
+        $this->assertStringContainsString('never closed', $p[0]);
     }
 
-    public function test_act_needs_a_case_or_a_person(): void
+    public function test_end_without_a_start_and_nesting_are_refused(): void
     {
-        $this->assertNotSame([], $this->problems('server act approve_instalment_request'));
-        $this->assertSame([], $this->problems('server act approve_instalment_request case={case}'));
+        $this->assertNotSame([], $this->problems('end silently'));
+        $this->assertNotSame([], $this->problems("silently as {admin}\nsilently as {case}.client\nend silently"));
     }
 
-    public function test_save_makes_the_actor_readable_later(): void
+    public function test_screen_steps_cannot_run_silently(): void
     {
-        $this->assertSame([], $this->problems("server act approve_instalment_request case={case} save=admin\nas {admin}"));
-        $this->assertNotSame([], $this->problems('as {admin}'));
+        $p = $this->problems("silently as {admin}\nclick button \"Approve\"\nend silently");
+        $this->assertCount(1, $p);
+        $this->assertStringContainsString('cannot run in a silent part', $p[0]);
+    }
+
+    public function test_only_end_silently_ends(): void
+    {
+        $this->assertNotSame([], (new BwlParser)->parse('end scenario')->problems);
+        $this->assertNotSame([], (new BwlParser)->parse('silently {admin}')->problems);
     }
 
     public function test_a_party_of_a_saved_case_names_someone(): void
@@ -60,13 +77,6 @@ class BwlPartyActionsTest extends TestCase
         $this->assertSame([], $s->problems);
         $this->assertSame('tab', $s->steps[0]->engine());
         $this->assertSame(['what' => 'email', 'params' => ['to' => '{case}.client', 'template' => 'instalment-request-approved']], $s->steps[1]->args);
-        $this->assertSame([], $this->problems('show email to={case}.client template=x'));
         $this->assertNotSame([], $this->problems('show email to={case}.client'));
-    }
-
-    public function test_the_spec_lists_the_products_actions(): void
-    {
-        Bwl::useActions(['approve_instalment_request' => 'An admin approves the client\'s instalment request.']);
-        $this->assertStringContainsString('- approve_instalment_request: An admin approves', BwlSpec::text());
     }
 }

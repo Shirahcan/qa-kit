@@ -18,6 +18,7 @@ final class BwlAnalyzer
         $known = array_fill_keys($given, true);
         $problems = [];
         $ops = Bwl::serverOps();
+        $silent = null;
         foreach ($script->steps as $step) {
             foreach ($this->reads($step->args) as $name) {
                 if (! isset($known[$name])) {
@@ -36,8 +37,7 @@ final class BwlAnalyzer
                 $step->verb === 'expect' && in_array($step->args['what'] ?? null, ['email', 'no_email', 'notification'], true)
                     => [(string) ($step->args['params']['to'] ?? ''), true],
                 $step->verb === 'show' => [(string) ($step->args['params']['to'] ?? ''), true],
-                $step->verb === 'server' && ($step->args['op'] ?? '') === 'act' && ! empty($step->args['params']['as'])
-                    => [(string) $step->args['params']['as'], false],
+                $step->verb === 'silently' => [(string) ($step->args['person'] ?? ''), false],
                 default => null,
             };
             if ($who !== null && $who[0] !== '' && ! $this->namesSomeone($who[0], $who[1])) {
@@ -73,25 +73,24 @@ final class BwlAnalyzer
                         || (int) $m[1] * ['h' => 1, 'd' => 24, 'w' => 168][$m[2]] > 60 * 24) {
                         $problems[] = new BwlProblem($step->line, 'Say how far to move the clock, forward and at most 60 days: by=36h, by=3d or by=2w');
                     }
-                } elseif ($op === 'act') {
-                    // 2026-12-04: another party's part, by the party already on the case unless as= names someone.
-                    $p = $step->args['params'];
-                    $action = (string) ($p['action'] ?? '');
-                    $actions = Bwl::actions();
-                    if ($action === '') {
-                        $problems[] = new BwlProblem($step->line, 'Name the action: server act <action> case={case} ...'.($actions !== [] ? ' The actions are: '.implode(', ', array_keys($actions)).'.' : ''));
-                    } elseif ($actions !== [] && ! isset($actions[$action])) {
-                        $problems[] = new BwlProblem($step->line, "\"{$action}\" is not an action this product has. Use one of: ".implode(', ', array_keys($actions)).'.');
-                    }
-                    if (! empty($p['save'])) {
-                        $known[$p['save']] = true;
-                    }
-                    if (empty($p['case']) && empty($p['as'])) {
-                        $problems[] = new BwlProblem($step->line, "Say whose case it is (case={case}) or who acts (as={admin}): server act {$action} case={case} ...");
-                    }
                 } elseif (in_array($op, ['shift_dates', 'simulate'], true) && empty($step->args['params']['case'])) {
                     $problems[] = new BwlProblem($step->line, "Say which test case: server {$op} case={case} ...");
                 }
+            }
+            // A silent part (2026-12-04): opened once, closed once, holding only requests and their checks.
+            if ($step->verb === 'silently') {
+                if ($silent !== null) {
+                    $problems[] = new BwlProblem($step->line, "A silent part is already open (line {$silent}): end silently first; they do not nest.");
+                }
+                $silent = $step->line;
+            } elseif ($step->verb === 'end') {
+                if ($silent === null) {
+                    $problems[] = new BwlProblem($step->line, 'end silently with no silently as before it.');
+                }
+                $silent = null;
+            } elseif ($silent !== null && ! in_array($step->verb, Bwl::SILENT_VERBS, true)
+                && ! ($step->verb === 'expect' && in_array($step->args['what'] ?? null, Bwl::SILENT_EXPECTS, true))) {
+                $problems[] = new BwlProblem($step->line, "\"{$step->verb}\" cannot run in a silent part (line {$silent}): only call, save, server, say and expect response / request / record / email / no_email / notification / says. End it first (end silently).");
             }
             if ($step->verb === 'show' && (empty($step->args['params']['to']) || empty($step->args['params']['template']))) {
                 $problems[] = new BwlProblem($step->line, 'Say whose email and which: show email to={client} template=<slug>.');
@@ -124,6 +123,9 @@ final class BwlAnalyzer
             if ($engine === 'api' && $step->engine() === 'tab') {
                 $problems[] = new BwlProblem($step->line, 'Needs the browser: on the server this step is recorded as not checked.', 'note');
             }
+        }
+        if ($silent !== null) {
+            $problems[] = new BwlProblem($silent, 'This silent part is never closed: add end silently after its last request, or the walk is invalid.');
         }
 
         return $script->with($problems);

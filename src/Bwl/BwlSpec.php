@@ -25,14 +25,6 @@ final class BwlSpec
         foreach (Bwl::serverOps() as $op => $o) {
             $out[] = '- server '.$op.': '.$o['says'];
         }
-        // The product's party actions for `server act` (2026-12-04), each with its own full description.
-        if (Bwl::actions() !== []) {
-            $out[] = '';
-            $out[] = 'Actions for server act (another party does their part):';
-            foreach (Bwl::actions() as $name => $says) {
-                $out[] = '- '.$name.': '.$says;
-            }
-        }
         $out[] = '';
         $out[] = 'Expectations, '.Bwl::verbs()['expect']['form'].': '.Bwl::verbs()['expect']['says'];
         foreach (Bwl::expectations() as $e) {
