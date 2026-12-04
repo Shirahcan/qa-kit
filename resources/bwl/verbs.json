@@ -106,13 +106,13 @@
       "says": "Starts a named part of a demo that shows several variants of one flow (2026-12-03), e.g. scenario \"Paying in full\", then scenario \"Paying in instalments\", then scenario \"A sponsor pays\". Each scenario makes its own people and data (server make ... as=<name>) and starts on its own page; the viewer sees \"Scenario 2 of 3: Paying in instalments\". Changes nothing; test runs skip it."
     },
     "silently": {
-      "kind": "action", "read_only": true, "engine": "both",
+      "kind": "action", "read_only": true, "engine": "server",
       "form": "silently as <person>",
       "args": [{"name": "person", "type": "person"}],
       "says": "Begins a SILENT part (2026-12-04): another party does their part off screen, through the product's own API, while the viewer stays where they are. Inside, only call, save, server, expect (response, request, record, email, no_email, notification) and say; each call is made AS this person, the way their own button sends it. It MUST be closed with end silently, or the walk is invalid; no nesting. Use it when only the result matters to the story (an admin approves, a consultant accepts); then show the result with reload, show email or a goto. When the viewer should SEE that party's screen, use as and click instead. The person is whoever is already on the case ({case}.consultant ...), or one made for the walk only when there is none (an admin)."
     },
     "end": {
-      "kind": "action", "read_only": true, "engine": "both",
+      "kind": "action", "read_only": true, "engine": "server",
       "form": "end silently",
       "args": [{"name": "what", "type": "word"}],
       "says": "Closes the silent part: the walk is back to the person it was acting as before silently as."
