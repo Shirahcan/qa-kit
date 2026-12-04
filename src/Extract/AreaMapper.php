@@ -124,6 +124,11 @@ class AreaMapper
      */
     public static function underPath(string $path, string $pattern): bool
     {
+        // A pattern ending in `$` is that one path only (v0.27.0): `/employer$` is the employer home page, never the
+        // pages below it, so a map can home a parent page without hiding every unmapped page under it.
+        if (str_ends_with($pattern, '$')) {
+            return $path === substr($pattern, 0, -1);
+        }
         if ($pattern === '' || str_ends_with($pattern, '/')) {
             return str_starts_with($path, $pattern);
         }
