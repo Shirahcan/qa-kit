@@ -73,6 +73,11 @@ final class BwlAnalyzer
                         || (int) $m[1] * ['h' => 1, 'd' => 24, 'w' => 168][$m[2]] > 60 * 24) {
                         $problems[] = new BwlProblem($step->line, 'Say how far to move the clock, forward and at most 60 days: by=36h, by=3d or by=2w');
                     }
+                } elseif ($op === 'simulate' && str_starts_with((string) ($step->args['params']['event'] ?? ''), 'email_')) {
+                    // v0.26.0: something happening to an email is about the address it went to, not a case.
+                    if (empty($step->args['params']['to'])) {
+                        $problems[] = new BwlProblem($step->line, 'Say which address the email went to: server simulate event=email_rejected to={client.email} ...');
+                    }
                 } elseif (in_array($op, ['shift_dates', 'simulate'], true) && empty($step->args['params']['case'])) {
                     $problems[] = new BwlProblem($step->line, "Say which test case: server {$op} case={case} ...");
                 }

@@ -248,6 +248,14 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
     }
 
+    public function test_an_email_simulation_names_its_address_and_every_other_simulation_its_case(): void
+    {
+        $this->assertTrue((new BwlAnalyzer)->check('server simulate event=email_rejected to={client} reason="No such mailbox"', ['client'], 'api')->ok());
+        $this->assertFalse((new BwlAnalyzer)->check('server simulate event=email_rejected', [], 'api')->ok(), 'an email event needs to=');
+        $this->assertFalse((new BwlAnalyzer)->check('server simulate event=card_declined to={client}', ['client'], 'api')->ok(), 'any other event still needs case=');
+        $this->assertTrue((new BwlAnalyzer)->check('server simulate case={case} event=card_declined', ['case'], 'api')->ok());
+    }
+
     public function test_the_spec_taught_to_the_model_names_every_verb_op_and_expectation(): void
     {
         $spec = BwlSpec::text();
