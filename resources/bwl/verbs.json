@@ -7,7 +7,7 @@
       "kind": "action", "read_only": true, "engine": "both",
       "form": "as <person>",
       "args": [{"name": "person", "type": "person"}],
-      "says": "Act as this test person from here on (by email, a saved {name}, or a party already on a saved case: {case}.client, {case}.consultant, {case}.employer, {case}.sponsor). Prefer the party already on the case; make a person (server make create_test_person) only when the case has none of that kind, e.g. an admin. To have them act off screen, use silently as. In the tab the admin impersonates them; the walk resumes after the reload."
+      "says": "Act as this test person from here on (by email, a saved {name}, or a party already on a saved case: {case}.client, {case}.consultant, {case}.employer, {case}.sponsor). Prefer the party already on the case; make a person (server make create_test_person) only when the case has none of that kind, e.g. an admin. To have them act off screen, use silently as. In the tab the admin impersonates them; the walk resumes after the reload. as guest: nobody is signed in from here on (a call runs unauthenticated; in the tab the page renders for a signed-out visitor, e.g. a sign-up, a password set-up or a public link), until the next as. A guest who signs up becomes that person: write as <their address> next."
     },
     "goto": {
       "kind": "action", "read_only": true, "engine": "both",

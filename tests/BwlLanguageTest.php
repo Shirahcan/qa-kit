@@ -48,6 +48,15 @@ BWL);
         $this->assertSame(['server', 'server', 'both', 'both', 'tab', 'tab', 'both', 'server', 'server', 'server'], $engines);
     }
 
+    /** Owner 2026-12-05: every walk-language form is TAUGHT; `as guest` was accepted but never in the spec. */
+    public function test_the_spec_teaches_as_guest(): void
+    {
+        $spec = BwlSpec::text();
+        $this->assertStringContainsString('as guest', $spec);
+        $this->assertStringContainsString('signed-out visitor', $spec);
+        $this->assertTrue((new BwlAnalyzer)->check("as guest\ngoto /register\nexpect text \"Create\"", [])->ok());
+    }
+
     public function test_a_walk_reads_into_steps_with_their_engines(): void
     {
         $script = (new BwlAnalyzer)->check(self::WALK);
