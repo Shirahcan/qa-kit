@@ -35,10 +35,13 @@ final class BwlAnalyzer
                 $step->verb === 'as' => [(string) ($step->args['person'] ?? ''), false],
                 $step->verb === 'expect' && in_array($step->args['what'] ?? null, ['email', 'no_email', 'notification'], true)
                     => [(string) ($step->args['params']['to'] ?? ''), true],
+                $step->verb === 'show' => [(string) ($step->args['params']['to'] ?? ''), true],
+                $step->verb === 'server' && ($step->args['op'] ?? '') === 'act' && ! empty($step->args['params']['as'])
+                    => [(string) $step->args['params']['as'], false],
                 default => null,
             };
             if ($who !== null && $who[0] !== '' && ! $this->namesSomeone($who[0], $who[1])) {
-                $problems[] = new BwlProblem($step->line, "\"{$who[0]}\" is nobody: say who by their email or a saved name ({client}, {me})".($who[1] ? ', or to=admins for every admin.' : '.'));
+                $problems[] = new BwlProblem($step->line, "\"{$who[0]}\" is nobody: say who by their email, a saved name ({client}, {me}) or a party of a saved case ({case}.consultant)".($who[1] ? ', or to=admins for every admin.' : '.'));
             }
             if ($step->verb === 'server') {
                 $op = (string) $step->args['op'];
@@ -70,9 +73,28 @@ final class BwlAnalyzer
                         || (int) $m[1] * ['h' => 1, 'd' => 24, 'w' => 168][$m[2]] > 60 * 24) {
                         $problems[] = new BwlProblem($step->line, 'Say how far to move the clock, forward and at most 60 days: by=36h, by=3d or by=2w');
                     }
+                } elseif ($op === 'act') {
+                    // 2026-12-04: another party's part, by the party already on the case unless as= names someone.
+                    $p = $step->args['params'];
+                    $action = (string) ($p['action'] ?? '');
+                    $actions = Bwl::actions();
+                    if ($action === '') {
+                        $problems[] = new BwlProblem($step->line, 'Name the action: server act <action> case={case} ...'.($actions !== [] ? ' The actions are: '.implode(', ', array_keys($actions)).'.' : ''));
+                    } elseif ($actions !== [] && ! isset($actions[$action])) {
+                        $problems[] = new BwlProblem($step->line, "\"{$action}\" is not an action this product has. Use one of: ".implode(', ', array_keys($actions)).'.');
+                    }
+                    if (! empty($p['save'])) {
+                        $known[$p['save']] = true;
+                    }
+                    if (empty($p['case']) && empty($p['as'])) {
+                        $problems[] = new BwlProblem($step->line, "Say whose case it is (case={case}) or who acts (as={admin}): server act {$action} case={case} ...");
+                    }
                 } elseif (in_array($op, ['shift_dates', 'simulate'], true) && empty($step->args['params']['case'])) {
                     $problems[] = new BwlProblem($step->line, "Say which test case: server {$op} case={case} ...");
                 }
+            }
+            if ($step->verb === 'show' && (empty($step->args['params']['to']) || empty($step->args['params']['template']))) {
+                $problems[] = new BwlProblem($step->line, 'Say whose email and which: show email to={client} template=<slug>.');
             }
             if ($step->verb === 'say') {
                 // A demo's narration (2026-12-03): a caption a viewer reads at a glance, a detail they can still follow.
@@ -135,7 +157,8 @@ final class BwlAnalyzer
 
     private function namesSomeone(string $who, bool $mayBeAdmins): bool
     {
-        return str_contains($who, '@') || preg_match('/^\{[a-z][a-z0-9_]*\}$/', $who) === 1 || ($mayBeAdmins && $who === 'admins');
+        return str_contains($who, '@') || preg_match('/^\{[a-z][a-z0-9_]*\}$/', $who) === 1 || ($mayBeAdmins && $who === 'admins')
+            || preg_match('/^\{[a-z][a-z0-9_]*\}\.('.implode('|', Bwl::PARTIES).')$/', $who) === 1;
     }
 
     /**

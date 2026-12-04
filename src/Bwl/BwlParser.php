@@ -56,12 +56,26 @@ final class BwlParser
             'console' => [],
             'say' => $this->say($t, $form),
             'scenario' => $this->scenario($t, $form),
+            // 2026-12-04: a demo shows another party's result: the page again, and the email they were sent.
+            'reload' => [],
+            'show' => $this->show($t, $form),
         };
         if ($t !== []) {
             throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
         }
 
         return new BwlStep($line, $verb, $args, $text);
+    }
+
+    /** `show email to=<person> template=<slug>`: the email this walk sent, shown in a demo (checked in a test run). */
+    private function show(array &$t, string $form): array
+    {
+        $what = strtolower($this->word($t, 'what to show (email)', $form));
+        if ($what !== 'email') {
+            throw new \InvalidArgumentException("\"{$what}\" cannot be shown; only an email. The form is: {$form}");
+        }
+
+        return ['what' => $what, 'params' => $this->params($t, $form)];
     }
 
     /** `say "<caption>" [detail "<text>"] [on <role> "<name>"]`: a demo's narration; changes nothing. */
@@ -259,9 +273,11 @@ final class BwlParser
     /** @return array{op: string, params: array<string, string>} */
     private function server(array &$t, string $form): array
     {
-        $op = $this->word($t, 'the server step (make, pay, run, shift_dates, simulate, clock)', $form);
+        $op = $this->word($t, 'the server step (make, pay, run, shift_dates, simulate, clock, act)', $form);
         $first = [];
-        if ($op === 'run' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
+        if ($op === 'act' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
+            $first = ['action' => array_shift($t)['v']];
+        } elseif ($op === 'run' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
             $first = ['command' => array_shift($t)['v']];
         } elseif ($op === 'make' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
             $first = ['operation' => array_shift($t)['v']];
