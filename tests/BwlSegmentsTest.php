@@ -68,4 +68,25 @@ BWL;
         $this->assertCount(1, $s);
         $this->assertFalse($s[0]['page']);
     }
+
+    public function test_an_opening_caption_before_the_first_goto_is_judged_with_that_page(): void
+    {
+        $s = BwlSegments::of("as guest
+say \"A signed-out visitor opens the employer page\"
+# page #405
+goto /for-employers
+expect text \"For employers\"
+# page #262
+goto /for-employers/get-started
+say \"The form\"");
+
+        $this->assertSame([2, 4, 5], $s[0]['lines'], 'the caption joins the page it introduces (Portify 2026-12-05)');
+        $this->assertSame(4, $s[0]['at']);
+        $this->assertSame(405, $s[0]['pin']);
+        $this->assertSame([405], $s[0]['pins']);
+        $this->assertSame([7, 8], $s[1]['lines']);
+        $this->assertSame([1], $s[2]['lines'], 'as stays off the page');
+        $this->assertSame([1, 2], BwlSegments::of("as guest
+say \"No page here\"")[0]['lines'], 'no goto: the caption stays off the page');
+    }
 }

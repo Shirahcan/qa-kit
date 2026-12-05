@@ -20,7 +20,8 @@ final class BwlSegments
     private const ALSO_ON_THE_PAGE = ['say', 'says', 'no_says', 'request'];
 
     /**
-     * @return list<array{page: bool, path: ?string, pin: ?int, pins: list<int>, as: ?string, lines: list<int>, steps: list<BwlStep>}>
+     * @return list<array{page: bool, path: ?string, pin: ?int, pins: list<int>, as: ?string, lines: list<int>, steps: list<BwlStep>, at?: int}>
+     *   (`at`: a page segment's goto line; its `lines` may start earlier, with an opening caption)
      *   page segments in walk order, then the off-page segment (when it has lines)
      */
     public static function of(string $script): array
@@ -31,6 +32,10 @@ final class BwlSegments
         $off = ['page' => false, 'path' => null, 'pin' => null, 'as' => null, 'lines' => [], 'steps' => []];
         $current = null;
         $as = null;
+        // Page lines before the first goto (an opening caption: `say "A visitor opens the employer page"`) describe the
+        // page the walk is about to open, so they join the first page's segment, where that page's reads are the evidence
+        // (0.32.1, Portify 2026-12-05: judged off the page, an opening caption could never be backed).
+        $ahead = [];
         foreach ($parsed->steps as $step) {
             if ($step->verb === 'as') {
                 $as = (string) ($step->args['person'] ?? '');
@@ -39,8 +44,14 @@ final class BwlSegments
                 if ($current !== null) {
                     $pages[] = $current;
                 }
+                $first = $current === null && $pages === [];
                 $current = ['page' => true, 'path' => (string) ($step->args['path'] ?? ''), 'pin' => self::pinBefore($raw, $step->line), 'as' => $as,
-                    'lines' => [$step->line], 'steps' => [$step]];
+                    'lines' => [$step->line], 'steps' => [$step], 'at' => $step->line];
+                if ($first && $ahead !== []) {
+                    $current['lines'] = [...array_map(fn (BwlStep $a) => $a->line, $ahead), $step->line];
+                    $current['steps'] = [...$ahead, $step];
+                    $ahead = [];
+                }
 
                 continue;
             }
@@ -50,12 +61,24 @@ final class BwlSegments
 
                 continue;
             }
+            if ($current === null && $pages === [] && self::onPage($step)) {
+                $ahead[] = $step;
+
+                continue;
+            }
             $off['lines'][] = $step->line;
             $off['steps'][] = $step;
         }
         if ($current !== null) {
             $pages[] = $current;
         }
+        // No goto at all: the held lines stay off the page, where they were.
+        foreach ($ahead as $step) {
+            $off['lines'][] = $step->line;
+            $off['steps'][] = $step;
+        }
+        sort($off['lines']);
+        usort($off['steps'], fn (BwlStep $a, BwlStep $b) => $a->line <=> $b->line);
         // A page that changes screen without a new goto (the journey: a question, then the agreement) is re-pinned by a
         // `# page #<n>` comment between its lines: `pins` lists every record the segment's lines were written from.
         $comments = [];
@@ -65,8 +88,8 @@ final class BwlSegments
             }
         }
         foreach ($pages as $k => $seg) {
-            $from = $seg['lines'][0];
-            $to = isset($pages[$k + 1]) ? $pages[$k + 1]['lines'][0] : PHP_INT_MAX;
+            $from = $seg['at'];
+            $to = isset($pages[$k + 1]) ? $pages[$k + 1]['at'] : PHP_INT_MAX;
             $pins = $seg['pin'] !== null ? [$seg['pin']] : [];
             foreach ($comments as $line => $seq) {
                 if ($line > $from && $line < $to && ! self::isPinOf($raw, $line, $to)) {
