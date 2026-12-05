@@ -149,11 +149,11 @@ final class BwlParser
         $out = [];
         foreach ($m as $x) {
             if (($x[1] ?? '') !== '') {
-                $out[] = ['v' => $x[1].stripcslashes($x[2]), 'q' => false, 'kv' => true];
+                $out[] = ['v' => $x[1].self::unquote($x[2]), 'q' => false, 'kv' => true];
             } elseif (isset($x[4]) && $x[4] !== '') {
                 $out[] = ['v' => $x[4], 'q' => false];
             } else {
-                $out[] = ['v' => stripcslashes($x[3]), 'q' => true];
+                $out[] = ['v' => self::unquote($x[3]), 'q' => true];
             }
         }
         // An unclosed quote leaves a stray `"` word: say so rather than reading half a name.
@@ -164,6 +164,18 @@ final class BwlParser
         }
 
         return $out;
+    }
+
+    /**
+     * A quoted value's escapes, EXCEPT `\{` and `\}`, which stay escaped so every later reader sees a literal brace
+     * and never a {name} to fill (Bwl::fill() / Bwl::literal() turn them into braces at the last moment). Portify
+     * 2026-12-05: a walk could not type "Police Clearance - {country}", the pattern an admin really types.
+     */
+    private static function unquote(string $raw): string
+    {
+        $kept = str_replace(['\{', '\}'], ["\u{E000}", "\u{E001}"], $raw);
+
+        return str_replace(["\u{E000}", "\u{E001}"], ['\{', '\}'], stripcslashes($kept));
     }
 
     private function word(array &$t, string $what, string $form): string

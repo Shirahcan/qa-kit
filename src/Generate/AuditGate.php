@@ -164,7 +164,7 @@ final class AuditGate
 
     private function templated(string $s): bool
     {
-        return preg_match('/\{[a-z][a-z0-9_]*\}/', $s) === 1;
+        return preg_match(\Shirahcan\QaKit\Bwl\Bwl::READ, $s) === 1;
     }
 
     /** The path without its query. Matching `{case}` against a page's `{id}` (any `{...}` segment) is the reader's job. */

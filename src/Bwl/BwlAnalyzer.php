@@ -176,7 +176,7 @@ final class BwlAnalyzer
     {
         $names = [];
         array_walk_recursive($args, function ($v) use (&$names) {
-            if (is_string($v) && preg_match_all('/\{([a-z][a-z0-9_]*)\}/', $v, $m)) {
+            if (is_string($v) && preg_match_all(Bwl::READ, $v, $m)) {
                 array_push($names, ...$m[1]);
             }
         });

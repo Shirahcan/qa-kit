@@ -48,4 +48,26 @@ final class Bwl
     {
         return self::definition()['expectations'];
     }
+
+    /** A {name} a value reads. An escaped `\{name\}` is literal text, never read (Portify 2026-12-05). */
+    public const READ = '/(?<!\\\\)\{([a-z][a-z0-9_]*)\}/';
+
+    /**
+     * Fill every unescaped {name} from what the walk saved (a name nobody saved stays as written), then turn `\{`
+     * and `\}` into the literal braces the person types. Engines call this once per value, at the last moment.
+     *
+     * @param  array<string, string>  $saved
+     */
+    public static function fill(string $value, array $saved): string
+    {
+        $filled = (string) preg_replace_callback(self::READ, fn (array $m) => $saved[$m[1]] ?? $m[0], $value);
+
+        return self::literal($filled);
+    }
+
+    /** `\{` and `\}` as the braces they stand for. */
+    public static function literal(string $value): string
+    {
+        return str_replace(['\{', '\}'], ['{', '}'], $value);
+    }
 }

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "BWL, the browser walk language: one step per line, read top to bottom. A walk runs in the tester's own browser tab (engine tab) or on the server (engine api); server steps always run on the server. Targets are what a person sees: a role and its accessible name, never CSS. {name} reads a value an earlier step saved.",
+  "about": "BWL, the browser walk language: one step per line, read top to bottom. A walk runs in the tester's own browser tab (engine tab) or on the server (engine api); server steps always run on the server. Targets are what a person sees: a role and its accessible name, never CSS. {name} reads a value an earlier step saved; to type a brace itself (a placeholder a person types, such as \"Police Clearance - \\{country\\}\"), write \\{ and \\}.",
   "roles": ["button", "link", "textbox", "combobox", "checkbox", "radio", "switch", "tab", "menuitem", "option", "heading", "dialog", "region", "row", "cell", "img", "label", "text"],
   "verbs": {
     "as": {

@@ -57,6 +57,27 @@ BWL);
         $this->assertTrue((new BwlAnalyzer)->check("as guest\ngoto /register\nexpect text \"Create\"", [])->ok());
     }
 
+    /**
+     * Portify 2026-12-05: a walk could not type the placeholder an admin types ("Police Clearance - {country}"): every
+     * {word} was read as a saved value and refused. `\{` and `\}` are literal braces, kept through parsing, never read,
+     * and turned into braces by Bwl::fill() at the last moment; the spec says so, so Porter's writer knows it.
+     */
+    public function test_an_escaped_brace_is_typed_literally_and_never_read_as_a_saved_value(): void
+    {
+        $walk = "server make create_test_case package=\"study permit\" as=case\n"
+            ."call PUT /api/v1/admin/rules/{case} title=\"Police Clearance - \\{country\\}\" note=\"for {case}\"";
+        $script = (new BwlAnalyzer)->check($walk);
+
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $args = $script->toArray()['steps'][1]['args'];
+        $this->assertSame('Police Clearance - \{country\}', $args['body']['title']);
+        $this->assertSame('Police Clearance - {country}', Bwl::fill($args['body']['title'], ['country' => 'WRONG']));
+        $this->assertSame('for C-1', Bwl::fill($args['body']['note'], ['case' => 'C-1']));
+        // An unescaped name nobody saved is still refused.
+        $this->assertFalse((new BwlAnalyzer)->check('call PUT /x title="{nothing}"')->ok());
+        $this->assertStringContainsString('\{ and \}', BwlSpec::text());
+    }
+
     public function test_a_walk_reads_into_steps_with_their_engines(): void
     {
         $script = (new BwlAnalyzer)->check(self::WALK);
