@@ -68,6 +68,26 @@ final class FlagLedger
         return $flag;
     }
 
+    /**
+     * A LATER audit cleared what a maintained flag held (v0.34.0, Portify G56 2026-12-05: a whole-walk flag maintained
+     * at round 3 kept a replay note naming lines that were then fixed and verified, so the reviewer read a stale
+     * complaint beside a correct walk). Maintained -> verified, with the later audit's words; the worker's note and
+     * the rounds stay, so the trail still shows it once stood. Only a maintained flag can be superseded.
+     */
+    public function supersede(int $flagId, string $note, ?int $auditSeq = null): QaAuditFlag
+    {
+        $flag = QaAuditFlag::query()->findOrFail($flagId);
+        if ($flag->status !== QaAuditFlag::MAINTAINED) {
+            throw new \InvalidArgumentException("Flag {$flagId} is {$flag->status}: only a maintained flag is superseded by a later audit.");
+        }
+        if (trim($note) === '') {
+            throw new \InvalidArgumentException('Say what the later audit found.');
+        }
+        $flag->update(['status' => QaAuditFlag::VERIFIED, 'replay_note' => trim($note), 'closed_audit_seq' => $auditSeq]);
+
+        return $flag;
+    }
+
     /** @return Collection<int, QaAuditFlag> every flag of the subject, oldest first */
     public function of(string $sessionId, string $subject): Collection
     {

@@ -55,6 +55,30 @@ class FlagLedgerTest extends RegisterTestCase
         $this->assertSame('Still overstated (3).', $flag->fresh()->replay_note);
     }
 
+    public function test_a_later_audit_supersedes_a_maintained_flag_and_keeps_its_trail(): void
+    {
+        $ledger = new FlagLedger;
+        $flag = $ledger->open(self::SESSION, 'demo:10', [['claim' => 'The walk does not prove the check: lines 10 and 44.']])->first();
+        foreach (range(1, FlagLedger::CEILING) as $round) {
+            $ledger->answer($flag->id, 'fixed', "Attempt {$round}.");
+            $ledger->settle($flag->id, false, "Still not proven ({$round}).");
+        }
+        $this->assertSame(QaAuditFlag::MAINTAINED, $flag->fresh()->status);
+
+        $ledger->supersede($flag->id, 'A later audit, on the whole walk: it proves the check.', 7);
+
+        $fresh = $flag->fresh();
+        $this->assertSame(QaAuditFlag::VERIFIED, $fresh->status);
+        $this->assertSame('A later audit, on the whole walk: it proves the check.', $fresh->replay_note);
+        $this->assertSame('Attempt 3.', $fresh->worker_note);
+        $this->assertSame(FlagLedger::CEILING, $fresh->rounds);
+        $this->assertSame(7, $fresh->closed_audit_seq);
+
+        $open = $ledger->open(self::SESSION, 'demo:10', [['claim' => 'y']])->first();
+        $this->assertRefused(fn () => $ledger->supersede($open->id, 'not maintained'));
+        $this->assertRefused(fn () => $ledger->supersede($fresh->id, 'already verified'));
+    }
+
     public function test_moves_out_of_order_are_refused(): void
     {
         $ledger = new FlagLedger;
