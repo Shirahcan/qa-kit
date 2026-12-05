@@ -53,6 +53,21 @@ class QaWalkScript extends Model
             ->where(fn ($q) => $q->where('engine', $engine)->orWhereNull('engine'))->whereNotNull('retired_at')->latest('retired_at')->first();
     }
 
+    /**
+     * A script's fetchers go with it, on any database: the foreign key cascades on MySQL, and this covers a connection
+     * running without foreign keys (SQLite as the kit's tests use it), so "dropped with the walk" never depends on one.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(fn (self $script) => $script->fetchers()->delete());
+    }
+
+    /** This script's own named fetchers (v0.36.0): private to it and deleted with it. */
+    public function fetchers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(QaWalkFetcher::class, 'script_id');
+    }
+
     /** Never replay this script again; $because (line and reason) is what the next write is told to repair. */
     public function retire(string $because): void
     {
