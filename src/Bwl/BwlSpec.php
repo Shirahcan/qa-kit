@@ -25,6 +25,13 @@ final class BwlSpec
         foreach (Bwl::serverOps() as $op => $o) {
             $out[] = '- server '.$op.': '.$o['says'];
         }
+        // v0.35.0: the product's registered resources, described in full so the writer picks one (owner 2026-11-25).
+        $resources = function_exists('app') && app()->bound(\Shirahcan\QaKit\Walk\WalkResourceRegistry::class)
+            ? app(\Shirahcan\QaKit\Walk\WalkResourceRegistry::class)->text() : '';
+        if ($resources !== '') {
+            $out[] = '';
+            $out[] = $resources;
+        }
         $out[] = '';
         $out[] = 'Expectations, '.Bwl::verbs()['expect']['form'].': '.Bwl::verbs()['expect']['says'];
         foreach (Bwl::expectations() as $e) {

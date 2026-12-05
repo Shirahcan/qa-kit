@@ -19,10 +19,41 @@ final class BwlAnalyzer
         $problems = [];
         $ops = Bwl::serverOps();
         $silent = null;
+        /** @var list<array{item: string, line: int}> $loops open loops, innermost last (v0.35.0) */
+        $loops = [];
         foreach ($script->steps as $step) {
-            foreach ($this->reads($step->args) as $name) {
+            foreach ($this->reads($step->args) as $read) {
+                $name = Bwl::head($read);
                 if (! isset($known[$name])) {
-                    $problems[] = new BwlProblem($step->line, "{{$name}} is read before anything saved it. Save it first (save {$name} = ..., or server make ... as={$name}).");
+                    $problems[] = new BwlProblem($step->line, $read === $name
+                        ? "{{$name}} is read before anything saved it. Save it first (save {$name} = ..., or server make ... as={$name})."
+                        : "{{$read}} is read before anything saved {{$name}}. Save it first (server fetch ... as={$name}).");
+                }
+            }
+            // A loop (v0.35.0): opened by for each, closed by end each, at most two deep; its item is known inside only.
+            if ($step->verb === 'for') {
+                $item = (string) $step->args['item'];
+                $list = (string) $step->args['list'];
+                if (! isset($known[$list])) {
+                    $problems[] = new BwlProblem($step->line, "{{$list}} is looped over before anything saved it. Fetch it first: server fetch record model=... pick=all as={$list}.");
+                }
+                if (isset($known[$item])) {
+                    $problems[] = new BwlProblem($step->line, "{{$item}} is already a saved name: give the loop's item its own name.");
+                }
+                if (count($loops) >= 2) {
+                    $problems[] = new BwlProblem($step->line, 'A loop may hold one more loop, no deeper (lines '.implode(', ', array_column($loops, 'line')).' are open).');
+                }
+                $loops[] = ['item' => $item, 'line' => $step->line];
+                $known[$item] = true;
+            } elseif ($step->verb === 'end' && ($step->args['what'] ?? '') === 'each') {
+                $open = array_pop($loops);
+                if ($open === null) {
+                    $problems[] = new BwlProblem($step->line, 'end each with no for each before it.');
+                } else {
+                    unset($known[$open['item']]);
+                    if ($silent !== null && $silent > $open['line']) {
+                        $problems[] = new BwlProblem($step->line, "The silent part opened inside this loop (line {$silent}) is still open: end silently before end each.");
+                    }
                 }
             }
             if ($step->verb === 'save') {
@@ -47,12 +78,22 @@ final class BwlAnalyzer
                 $op = (string) $step->args['op'];
                 if (! isset($ops[$op])) {
                     $problems[] = new BwlProblem($step->line, "\"{$op}\" is not a server step. Use one of: ".implode(', ', array_keys($ops)).'.');
-                } elseif ($op === 'make') {
-                    if (empty($step->args['params']['operation'])) {
-                        $problems[] = new BwlProblem($step->line, 'Name the test-data operation: server make create_test_case as=case ...');
+                } elseif ($op === 'make' || $op === 'fetch') {
+                    $p = $step->args['params'];
+                    if ($op === 'make' && empty($p['operation'])) {
+                        $problems[] = new BwlProblem($step->line, 'Name what to make: server make case ... as=case, server make record model=<Model> ... as=<name>.');
                     }
-                    if (! empty($step->args['params']['as'])) {
-                        $known[$step->args['params']['as']] = true;
+                    if ($op === 'fetch' && empty($p['resource'])) {
+                        $problems[] = new BwlProblem($step->line, 'Name what to fetch: server fetch record model=<Model> where="..." as=<name>.');
+                    }
+                    if (($op === 'fetch' || ! empty($p['if_unset'])) && empty($p['as'])) {
+                        $problems[] = new BwlProblem($step->line, $op === 'fetch' ? 'Save what is fetched: add as=<name>.' : 'if_unset needs as=<name>: it makes only when {name} holds nothing yet.');
+                    }
+                    if (($p['operation'] ?? $p['resource'] ?? '') === 'record' && empty($p['model'])) {
+                        $problems[] = new BwlProblem($step->line, "Say which record: server {$op} record model=<Model> ...");
+                    }
+                    if (! empty($p['as'])) {
+                        $known[$p['as']] = true;
                     }
                 } elseif ($op === 'run' && empty($step->args['params']['command'])) {
                     $problems[] = new BwlProblem($step->line, 'Name the scheduled check: server run instalments:advance');
@@ -88,12 +129,12 @@ final class BwlAnalyzer
                     $problems[] = new BwlProblem($step->line, "A silent part is already open (line {$silent}): end silently first; they do not nest.");
                 }
                 $silent = $step->line;
-            } elseif ($step->verb === 'end') {
+            } elseif ($step->verb === 'end' && ($step->args['what'] ?? '') === 'silently') {
                 if ($silent === null) {
                     $problems[] = new BwlProblem($step->line, 'end silently with no silently as before it.');
                 }
                 $silent = null;
-            } elseif ($silent !== null && ! in_array($step->verb, Bwl::SILENT_VERBS, true)
+            } elseif ($silent !== null && ! in_array($step->verb, [...Bwl::SILENT_VERBS, 'for', 'end'], true)
                 && ! ($step->verb === 'expect' && in_array($step->args['what'] ?? null, Bwl::SILENT_EXPECTS, true))) {
                 $problems[] = new BwlProblem($step->line, "\"{$step->verb}\" cannot run in a silent part (line {$silent}): only call, save, server, say and expect response / request / record / email / no_email / notification / says. End it first (end silently).");
             }
@@ -132,6 +173,9 @@ final class BwlAnalyzer
         if ($silent !== null) {
             $problems[] = new BwlProblem($silent, 'This silent part is never closed: add end silently after its last request, or the walk is invalid.');
         }
+        foreach ($loops as $open) {
+            $problems[] = new BwlProblem($open['line'], 'This loop is never closed: add end each after its last step.');
+        }
 
         return $script->with($problems);
     }
@@ -164,7 +208,7 @@ final class BwlAnalyzer
 
     private function namesSomeone(string $who, bool $mayBeAdmins): bool
     {
-        return str_contains($who, '@') || preg_match('/^\{[a-z][a-z0-9_]*\}$/', $who) === 1 || ($mayBeAdmins && $who === 'admins')
+        return str_contains($who, '@') || preg_match('/^\{[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\}$/', $who) === 1 || ($mayBeAdmins && $who === 'admins')
             || preg_match('/^\{[a-z][a-z0-9_]*\}\.('.implode('|', Bwl::PARTIES).')$/', $who) === 1;
     }
 

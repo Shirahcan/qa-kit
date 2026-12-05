@@ -60,6 +60,8 @@ final class BwlParser
             'reload' => [],
             'silently' => ['person' => $this->silently($t, $form)],
             'end' => ['what' => $this->ended($t, $form)],
+            // v0.35.0 (owner 2026-12-05): a loop over a saved list, written out by the server at the cursor.
+            'for' => $this->loop($t, $form),
             'show' => $this->show($t, $form),
         };
         if ($t !== []) {
@@ -83,12 +85,47 @@ final class BwlParser
     /** `end silently`: only a silent part is ended. */
     private function ended(array &$t, string $form): string
     {
-        $what = strtolower($this->word($t, 'what ends (silently)', $form));
-        if ($what !== 'silently') {
+        $what = strtolower($this->word($t, 'what ends (silently or each)', $form));
+        if (! in_array($what, ['silently', 'each'], true)) {
             throw new \InvalidArgumentException("\"end {$what}\" ends nothing. The form is: {$form}");
         }
 
         return $what;
+    }
+
+    /**
+     * `for each <item> in {<list>} [at least 1]`.
+     *
+     * @return array{item: string, list: string, min: int}
+     */
+    private function loop(array &$t, string $form): array
+    {
+        if (strtolower((string) ($t[0]['v'] ?? '')) !== 'each' || ($t[0]['q'] ?? false)) {
+            throw new \InvalidArgumentException('Say for each: '.$form);
+        }
+        array_shift($t);
+        $item = $this->name($this->word($t, 'the item\'s name', $form), $form);
+        if (strtolower((string) ($t[0]['v'] ?? '')) !== 'in' || ($t[0]['q'] ?? false)) {
+            throw new \InvalidArgumentException('Say which list, after in: '.$form);
+        }
+        array_shift($t);
+        $list = $this->word($t, 'the saved list, as {list}', $form);
+        if (preg_match('/^\{([a-z][a-z0-9_]*)\}$/', $list, $m) !== 1) {
+            throw new \InvalidArgumentException("\"{$list}\" is not a saved list: write it as {name}. The form is: {$form}");
+        }
+        if ($m[1] === $item) {
+            throw new \InvalidArgumentException("The item and the list are both called {$item}: give the item its own name (for each applicant in {applicants}).");
+        }
+        $min = 0;
+        if ($t !== []) {
+            $words = strtolower(implode(' ', array_column(array_splice($t, 0, 3), 'v')));
+            if ($words !== 'at least 1') {
+                throw new \InvalidArgumentException("\"{$words}\" is not understood after the list. The form is: {$form}");
+            }
+            $min = 1;
+        }
+
+        return ['item' => $item, 'list' => $m[1], 'min' => $min];
     }
 
     /** `show email to=<person> template=<slug>`: the email this walk sent, shown in a demo (checked in a test run). */
@@ -309,12 +346,25 @@ final class BwlParser
     /** @return array{op: string, params: array<string, string>} */
     private function server(array &$t, string $form): array
     {
-        $op = $this->word($t, 'the server step (make, pay, run, shift_dates, simulate, clock)', $form);
+        $op = $this->word($t, 'the server step (make, fetch, pay, run, shift_dates, simulate, clock)', $form);
         $first = [];
         if ($op === 'run' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
             $first = ['command' => array_shift($t)['v']];
         } elseif ($op === 'make' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
+            // A registered resource (`case`, `user`, `record`) or an older operation name (`create_test_case`).
             $first = ['operation' => array_shift($t)['v']];
+        } elseif ($op === 'fetch' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
+            $first = ['resource' => array_shift($t)['v']];
+        }
+        // `if_unset` (v0.35.0) is a bare word on make and fetch: only when {as} holds nothing yet.
+        if (in_array($op, ['make', 'fetch'], true)) {
+            foreach ($t as $i => $tok) {
+                if (! $tok['q'] && $tok['v'] === 'if_unset') {
+                    unset($t[$i]);
+                    $first['if_unset'] = '1';
+                }
+            }
+            $t = array_values($t);
         }
 
         return ['op' => $op, 'params' => $first + $this->params($t, $form)];

@@ -49,8 +49,18 @@ final class Bwl
         return self::definition()['expectations'];
     }
 
-    /** A {name} a value reads. An escaped `\{name\}` is literal text, never read (Portify 2026-12-05). */
-    public const READ = '/(?<!\\\\)\{([a-z][a-z0-9_]*)\}/';
+    /**
+     * A {name} a value reads. An escaped `\{name\}` is literal text, never read (Portify 2026-12-05). A dotted
+     * `{name.path}` (v0.35.0) reads one field of a fetched record or list: the server saves those flat, under their
+     * whole dotted key (`applicants.0.id`), so every engine fills them the same way, by key.
+     */
+    public const READ = '/(?<!\\\\)\{([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)\}/';
+
+    /** The saved name a {name} or {name.path} read depends on: the part before the first dot. */
+    public static function head(string $read): string
+    {
+        return explode('.', $read, 2)[0];
+    }
 
     /**
      * Fill every unescaped {name} from what the walk saved (a name nobody saved stays as written), then turn `\{`

@@ -82,9 +82,11 @@ final class AuditGate
                     }
                     break;
                 case 'server':
+                    $problem = $this->resource($a);
                     $op = (string) ($a['params']['operation'] ?? '');
-                    if ($a['op'] === 'make' && $op !== '' && ! $dumps->operation($op)) {
-                        $problem = "There is no test-data operation \"{$op}\".";
+                    if ($problem === null && $a['op'] === 'make' && $op !== '' && ! $dumps->operation($op)
+                        && ($this->resources()?->maker($op) === null)) {
+                        $problem = "There is no test-data operation \"{$op}\" (and no resource by that name).";
                     }
                     break;
                 case 'expect':
@@ -104,6 +106,34 @@ final class AuditGate
         usort($out, fn ($x, $y) => $x['line'] <=> $y['line']);
 
         return $out;
+    }
+
+    /** The product's registry of walk resources (v0.35.0), when it has bound one. */
+    private function resources(): ?\Shirahcan\QaKit\Walk\WalkResourceRegistry
+    {
+        return function_exists('app') && app()->bound(\Shirahcan\QaKit\Walk\WalkResourceRegistry::class)
+            ? app(\Shirahcan\QaKit\Walk\WalkResourceRegistry::class) : null;
+    }
+
+    /**
+     * A make or fetch of a registered resource names real options (v0.35.0). An older operation name on make is
+     * left to the operation check.
+     *
+     * @param  array<string, mixed>  $a
+     */
+    private function resource(array $a): ?string
+    {
+        $registry = $this->resources();
+        if ($registry === null || ! in_array($a['op'] ?? '', ['make', 'fetch'], true)) {
+            return null;
+        }
+        $key = (string) ($a['params']['operation'] ?? $a['params']['resource'] ?? '');
+        if ($key === '' || ($a['op'] === 'make' && $registry->maker($key) === null)) {
+            return null;
+        }
+        $problems = $registry->validate($key, (string) $a['op'], (array) $a['params']);
+
+        return $problems === [] ? null : implode(' ', $problems);
     }
 
     /** @param  array<string, mixed>  $a */
