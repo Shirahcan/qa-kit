@@ -22,6 +22,10 @@ class FlagLedgerTest extends RegisterTestCase
         $this->assertNull($blank, 'an empty finding opens no flag');
         $this->assertSame(QaAuditFlag::OPEN, $a->status);
         $this->assertNull($b->line);
+        $this->assertFalse($a->fresh()->step_removed);
+        $a->update(['step_removed' => true]);
+        $this->assertTrue($a->fresh()->view()['step_removed']);
+        $a->update(['step_removed' => false]);
 
         $ledger->answer($a->id, 'fixed', 'Closes with the Close button now.');
         $ledger->answer($b->id, 'cannot_fix', 'The count lives in an aria-label no walk can read.');
