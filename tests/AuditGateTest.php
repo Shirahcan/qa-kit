@@ -91,6 +91,27 @@ goto /client/cases/{case}
         $this->assertStringContainsString('"Pay now" is not on /client/cases/{case}', $bad[0]['problem']);
     }
 
+    public function test_words_on_a_dynamic_text_line_are_left_to_the_auditor_and_nothing_else_is(): void
+    {
+        // Portify 2026-12-05: `toast.success(n === 0 ? 'Nothing was unread.' : ...)` is in no extracted page text.
+        $walk = <<<'BWL'
+server make create_test_case as=case
+as maria.client@example.com
+goto /client/cases/{case}
+click button "Book the first call"
+# dynamic text: "Nothing was unread." source #338
+expect toast "Nothing was unread."
+expect text "Not dynamic and not here"
+BWL;
+        $problems = (new AuditGate)->check((new BwlParser)->parse($walk), $this->reader(), [], 'tab', $walk);
+
+        $this->assertCount(1, $problems);
+        $this->assertStringContainsString('Not dynamic and not here', $problems[0]['problem']);
+        $this->assertSame(['Nothing was unread.'], AuditGate::dynamicText($walk));
+        // Without the script the gate checks every word, as before.
+        $this->assertCount(2, $this->audit($walk));
+    }
+
     public function test_a_clean_walk_passes(): void
     {
         $this->assertSame([], $this->audit(<<<'BWL'

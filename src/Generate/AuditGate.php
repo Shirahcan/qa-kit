@@ -17,16 +17,35 @@ use Shirahcan\QaKit\Bwl\BwlScript;
  * - every `expect email template=` exists; every `expect record` model exists with the fields it filters on;
  * - every `server make` operation exists.
  *
- * A quoted string holding a `{name}` is built from saved data and is not checked here (the auditor reads it).
+ * A quoted string holding a `{name}` is built from saved data and is not checked here (the auditor reads it). Neither
+ * are words the walk lists on a `# dynamic text: "..."` line (v0.31.0): words built in a branch or at run time are in
+ * no extracted page text, so the code-level index cannot see them, and the auditor checks them against the source the
+ * line cites instead (Portify 2026-12-05: a toast chosen by a ternary was refused on every audit).
  */
 final class AuditGate
 {
+    /** @var list<string> words the walk says are built at run time */
+    private array $dynamic = [];
+
+    /**
+     * The words a walk lists on its `# dynamic text: "..."` lines.
+     *
+     * @return list<string>
+     */
+    public static function dynamicText(string $script): array
+    {
+        preg_match_all('/^\s*#\s*dynamic text:\s*"([^"]+)"/mi', $script, $m);
+
+        return array_values(array_unique($m[1]));
+    }
+
     /**
      * @param  list<string>  $given  names the walk starts with
      * @return list<array{line: int, problem: string}>
      */
-    public function check(BwlScript $walk, DumpReader $dumps, array $given = [], string $engine = 'tab'): array
+    public function check(BwlScript $walk, DumpReader $dumps, array $given = [], string $engine = 'tab', string $script = ''): array
     {
+        $this->dynamic = self::dynamicText($script);
         $out = [];
         foreach ((new BwlAnalyzer)->analyze($walk, $given, $engine)->problems as $p) {
             if ($p->severity === 'error') {
@@ -96,7 +115,7 @@ final class AuditGate
             'visible', 'disabled', 'enabled' => (string) (($a['target'] ?? [])[1] ?? ''),
             default => null,
         };
-        if ($words !== null && $words !== '' && ! $this->templated($words)) {
+        if ($words !== null && $words !== '' && ! $this->templated($words) && ! in_array($words, $this->dynamic, true)) {
             $onPage = $page !== null ? $dumps->pageWords($this->pattern($page)) : null;
             $here = $onPage !== null && $this->contains($onPage, $words);
             if (! $here && ! $dumps->wordsAnywhere($words)) {
