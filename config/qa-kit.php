@@ -28,4 +28,12 @@ return [
 
     // Where the frontend build publishes its page manifest (read over HTTP at extract time, never from disk).
     'page_manifest_url' => env('QA_KIT_PAGE_MANIFEST_URL'),
+
+    // v0.29.0: work sessions (an assistant working in turns: tests, demos, assists) and their append-only logs, shared
+    // from Portify (owner 2026-12-05). A product that already has these tables names them here; the kit's migration
+    // creates them only when they do not exist, so nothing is renamed.
+    'work' => [
+        'sessions_table' => 'qa_work_sessions',
+        'steps_table' => 'qa_work_steps',
+    ],
 ];
