@@ -1,0 +1,177 @@
+<?php
+
+namespace Shirahcan\QaKit\Bwl;
+
+/**
+ * A tester's checklist for a walk they run themselves (owner 2026-12-07: "each checklist item has a jump to CTA that
+ * will help to take the tester to the right surface"). Built from the walk's OWN steps after its setup, because only
+ * the walk knows who does each part and on which page; a check's "What to do" words carry neither.
+ *
+ * A new item starts wherever the walk changes person (`as`) or page (`goto`). Each item holds the person's reference as
+ * the walk wrote it (`{client}`, `{case}.consultant`, an email, `guest`), the page path (with its `{names}`), and its
+ * lines in plain words: what to DO (with the value to type and the field it goes in, for Copy and Use), what to SEE,
+ * and NOTES for what the automated walk does behind the scenes. Names are filled by the product when the card is shown,
+ * because the setup has not made them yet when the run starts.
+ *
+ * Steps are parsed walk steps ({@see BwlParser}): `{verb, args, raw}`.
+ */
+class GuidedChecklist
+{
+    /** Steps that only set up or read: nothing for a tester to do or see. */
+    private const QUIET = ['save', 'look', 'watch', 'console', 'say', 'scenario', 'show', 'for', 'end'];
+
+    /**
+     * @param  list<array<string, mixed>>  $steps  the whole walk, parsed
+     * @param  int  $setupCount  how many leading steps the setup ran
+     * @return array{items: list<array{person: ?string, path: ?string, lines: list<array<string, mixed>>}>, people: list<string>}
+     */
+    public static function build(array $steps, int $setupCount): array
+    {
+        $people = [];
+        $person = null;
+        $path = null;
+        foreach (array_values($steps) as $i => $step) {
+            if (($step['verb'] ?? null) === 'as') {
+                $ref = (string) ($step['args']['person'] ?? '');
+                if ($ref !== '' && ! in_array($ref, $people, true)) {
+                    $people[] = $ref;
+                }
+                if ($i < $setupCount) {
+                    $person = $ref;
+                }
+            }
+            if (($step['verb'] ?? null) === 'goto' && $i < $setupCount) {
+                $path = (string) ($step['args']['path'] ?? '');
+            }
+        }
+
+        $items = [];
+        $current = ['person' => $person, 'path' => $path, 'lines' => []];
+        foreach (array_slice(array_values($steps), $setupCount) as $step) {
+            $verb = (string) ($step['verb'] ?? '');
+            if ($verb === 'as') {
+                if ($current['lines'] !== []) {
+                    $items[] = $current;
+                }
+                // A new person starts on their own home page until the walk opens one.
+                $current = ['person' => (string) ($step['args']['person'] ?? ''), 'path' => null, 'lines' => []];
+
+                continue;
+            }
+            if ($verb === 'goto') {
+                if ($current['lines'] !== []) {
+                    $items[] = $current;
+                    $current = ['person' => $current['person'], 'path' => null, 'lines' => []];
+                }
+                $current['path'] = (string) ($step['args']['path'] ?? '');
+
+                continue;
+            }
+            $line = self::line($step);
+            if ($line !== null) {
+                $current['lines'][] = $line;
+            }
+        }
+        if ($current['lines'] !== []) {
+            $items[] = $current;
+        }
+
+        return ['items' => $items, 'people' => $people];
+    }
+
+    /** "test:bank-statement" as "test bank statement". */
+    public static function fileLabel(string $document): string
+    {
+        return 'test '.str_replace('-', ' ', str_starts_with($document, 'test:') ? substr($document, 5) : $document);
+    }
+
+    /** One step in plain words, or null when there is nothing for the tester in it. */
+    private static function line(array $step): ?array
+    {
+        $verb = (string) ($step['verb'] ?? '');
+        $a = (array) ($step['args'] ?? []);
+        $target = self::target($a['target'] ?? null);
+        $name = $target[1] ?? '';
+        $value = (string) ($a['value'] ?? '');
+
+        return match (true) {
+            in_array($verb, self::QUIET, true) => null,
+            $verb === 'click' => self::do(self::press($target), $target),
+            $verb === 'check' => self::do("Tick \u{201C}{$name}\u{201D}", $target),
+            $verb === 'uncheck' => self::do("Untick \u{201C}{$name}\u{201D}", $target),
+            $verb === 'sign' => self::do("Sign in \u{201C}{$name}\u{201D}", $target),
+            $verb === 'type' => self::do("Type \u{201C}{$value}\u{201D} in \u{201C}{$name}\u{201D}", $target, $value),
+            $verb === 'choose' => self::do("Choose \u{201C}{$value}\u{201D} in \u{201C}{$name}\u{201D}", $target, $value),
+            $verb === 'upload' => self::do('Upload the '.self::fileLabel((string) ($a['document'] ?? '')).($name !== '' ? " in \u{201C}{$name}\u{201D}" : '').' (from Files for this test)', $target)
+                + ['document' => (string) ($a['document'] ?? '')],
+            $verb === 'drag' => self::do("Drag \u{201C}{$name}\u{201D} to \u{201C}".(self::target($a['to'] ?? null)[1] ?? '')."\u{201D}", $target),
+            $verb === 'press' => self::do('Press the '.($a['key'] ?? '').' key', null),
+            $verb === 'reload' => self::do('Reload the page', null),
+            $verb === 'wait_for' => isset($a['delay_ms'])
+                ? self::note('Wait about '.max(1, (int) round(((int) $a['delay_ms']) / 1000)).' seconds ('.($a['because'] ?? '').')')
+                : ($target !== null ? self::see("\u{201C}{$name}\u{201D} appears", $target) : self::note('Wait for the page to update')),
+            $verb === 'expect' => self::expect($a),
+            $verb === 'call' => self::note('The automated walk does this through the server ('.($a['method'] ?? '').' '.($a['path'] ?? '').'): do the same from the page.'),
+            $verb === 'server' => self::note('The automated walk has the server do this: '.trim(substr((string) ($step['raw'] ?? ''), 7)).'.'),
+            $verb === 'silently' => self::note('Someone else acts in the background here (the automated walk does it for them).'),
+            default => self::note((string) ($step['raw'] ?? $verb)),
+        };
+    }
+
+    private static function expect(array $a): array
+    {
+        $what = (string) ($a['what'] ?? '');
+        $not = ! empty($a['negated']);
+        $in = isset($a['within']) ? " in \u{201C}{$a['within']}\u{201D}" : '';
+        $target = self::target($a['target'] ?? null);
+        $name = $target[1] ?? '';
+        $words = (string) ($a['words'] ?? '');
+
+        return match ($what) {
+            'text' => self::see(($not ? 'You should NOT see ' : 'You should see ')."\u{201C}{$words}\u{201D}{$in}", null),
+            'toast' => self::see(($not ? 'No message pops up saying ' : 'A message pops up: ')."\u{201C}{$words}\u{201D}", null),
+            'visible' => self::see("\u{201C}{$name}\u{201D} ".($not ? 'is not shown' : 'is shown').$in, $target),
+            'disabled' => self::see("\u{201C}{$name}\u{201D} ".($not ? 'can be pressed' : 'cannot be pressed'), $target),
+            'enabled' => self::see("\u{201C}{$name}\u{201D} ".($not ? 'cannot be pressed' : 'can be pressed'), $target),
+            'field' => self::see("\u{201C}{$name}\u{201D} ".($not ? 'does not show ' : 'shows ')."\u{201C}".($a['value'] ?? '')."\u{201D}", $target),
+            'link_to' => self::see(($not ? 'There is no link to ' : 'There is a link to ')."\u{201C}".($a['href'] ?? '')."\u{201D}{$in}", null),
+            'console_errors' => self::see($not ? 'No errors in the browser console (F12, Console)' : 'The browser console shows an error', null),
+            'says' => self::see(($not ? 'The content does NOT convey: ' : 'The content conveys: ')."\u{201C}".($a['claim'] ?? '')."\u{201D}", null),
+            default => self::note('The automated walk also checks: '.$what.($not ? ' (must not happen)' : '').'.'),
+        };
+    }
+
+    private static function press(?array $target): string
+    {
+        [$role, $name] = $target ?? ['', ''];
+
+        return match ($role) {
+            'link' => "Open the link \u{201C}{$name}\u{201D}",
+            'tab' => "Open the tab \u{201C}{$name}\u{201D}",
+            'menuitem', 'option' => "Choose \u{201C}{$name}\u{201D} in the menu",
+            'button' => "Press \u{201C}{$name}\u{201D}",
+            default => "Click \u{201C}{$name}\u{201D}",
+        };
+    }
+
+    /** @return array{0: string, 1: string}|null */
+    private static function target(mixed $t): ?array
+    {
+        return is_array($t) && count($t) === 2 ? [(string) $t[0], (string) $t[1]] : null;
+    }
+
+    private static function do(string $text, ?array $target, ?string $value = null): array
+    {
+        return array_filter(['kind' => 'do', 'text' => $text, 'target' => $target, 'value' => $value], fn ($v) => $v !== null);
+    }
+
+    private static function see(string $text, ?array $target): array
+    {
+        return array_filter(['kind' => 'see', 'text' => $text, 'target' => $target], fn ($v) => $v !== null);
+    }
+
+    private static function note(string $text): array
+    {
+        return ['kind' => 'note', 'text' => $text];
+    }
+}
