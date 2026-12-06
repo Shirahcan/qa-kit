@@ -1,0 +1,46 @@
+<?php
+
+namespace Shirahcan\QaKit\Bwl;
+
+/**
+ * What the shared judge (ai-service shared.porter.work_audit_chunk / work_audit / work_audit_verdict) is told about a
+ * BWL subject: the walk's or the assist's rubric, sent as the `rubric` variable (owner 2026-12-06: "Generalise" the
+ * judge's prompts for every mode). The prompts are mode-neutral; each language owns its rubric, beside its spec, so
+ * the judge learns a language change in the same release as the language.
+ *
+ * ⚠ The WALK rubric is the walk-specific text the three prompts carried before 2026-12-06, moved here word for word:
+ * walk audits must judge exactly as they did.
+ */
+final class AuditRubric
+{
+    public static function walk(): string
+    {
+        return implode("\n", [
+            'WHAT YOU AUDIT: a WALK, a short script in BWL (the browser walk language) meant to prove ONE behaviour CHECK of a web platform. The EVIDENCE is facts read from the platform\'s code and pages (routes with their fields and messages, page labels and buttons, what a page looked like in a browser, email subjects, records and their fields, test-data operations). While reading, record the exact words a page shows, what a control or request does, where a person is sent, what is stored or emailed.',
+            '',
+            'HOW A LINE IS BACKED:',
+            '- A line is supported ONLY with a citation quoted from EVIDENCE: the route and its field for a `call`, the page and its label for a `click`, `type`, `choose` or `expect text`, the subject for an `expect email`, the named fetch for an `expect fetch` (an `expect record` is refused by the language and never supported), the operation for a `server` line.',
+            '- Setting up (`as`, `save`, `wait_for`) is supported when what it names exists in EVIDENCE or was made by an earlier line. `wait_for event` is supported only when EVIDENCE says the platform sends that live update. `wait_for delay` is supported only when its `because` names a rule the code really has that needs real time (an expiry checked in the browser, an outside service) and a `server clock` move could not do it; a delay to let a page load or settle is never supported (the tab already waits for that).',
+            '- `expect not console_errors` claims nothing about the code: the tab checks the browser console when the walk runs, so no evidence can or need back it. It is always supported; cite "checked by the tab when the walk runs".',
+            '- `\{` and `\}` in a line are literal braces the person types or the page shows (`"Police Clearance - \{country\}"` is the words `Police Clearance - {country}`), never a value an earlier line saved. Only an unescaped `{name}` reads a saved value.',
+            '- A permission is never a reason to refuse a test admin\'s line: EVIDENCE says an admin holds every permission. Judge a line only on what the walk\'s ENGINE can do (the check\'s ENGINE line): a server walk reads no page, so the absence of a page check is never a fault of its lines.',
+            '',
+            'DOES IT DO ITS JOB (tests_the_check): `yes` only when the walk\'s `expect` lines together prove every expectation the check lists, in the place the check names, and the walk does what the check\'s DO says (not something easier). A walk that checks only that a request succeeded, when the check expects what a person sees or what is stored, does NOT test the check. A line the auditors did not back cannot count towards the proof. The check\'s ENGINE line decides the scope: a SERVER walk reads no page, so the expectations its ENGINE line names as the browser walk\'s (what a person sees: a visible message, a banner, a toast, the console) are not its to prove, and leaving them out never makes `yes` false; judge it on every other expectation, which it must prove (a request\'s status, what is stored, emails, notifications, what is not created or sent).',
+        ]);
+    }
+
+    /** An assist: BWL lines a person's own tab runs for them; judged per audience against the pages' CODE records. */
+    public static function assist(): string
+    {
+        return implode("\n", [
+            'WHAT YOU AUDIT: an ASSIST, a saved task in BWL lines that the platform later does in the person\'s OWN browser tab, on their own data, asking before every change. The EVIDENCE is each page\'s CODE record (every label in the code, in every state), never a screen capture, plus the help entries users read.',
+            '',
+            'HOW A LINE IS BACKED:',
+            '- A `goto` is backed by the page\'s code record and that page being one the audience can open; a `click`, `type`, `choose`, `check`, `uncheck` or `expect` by its label in that page\'s code record, word for word; the steps must come in an order the page allows.',
+            '- It must end AT the first step left to the person (payments, signing, deleting, account email or password, invitations, filings): a line past that point is not backed.',
+            '- `\{` and `\}` are literal braces; only an unescaped `{name}` reads a detail the person gives each time.',
+            '',
+            'DOES IT DO ITS JOB (tests_the_check): `yes` only when the lines, for every audience it is for, do the task its title and description name and end at the first step left to the person.',
+        ]);
+    }
+}
