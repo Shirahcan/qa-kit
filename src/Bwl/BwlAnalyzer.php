@@ -121,6 +121,17 @@ final class BwlAnalyzer
                     if (empty($step->args['params']['to'])) {
                         $problems[] = new BwlProblem($step->line, 'Say which address the email went to: server simulate event=email_rejected to={client.email} ...');
                     }
+                } elseif ($op === 'reply') {
+                    // v0.42.0: a test person replies to an email they were sent; the email is found by its address and template.
+                    $p = $step->args['params'];
+                    if (empty($p['to']) || empty($p['template'])) {
+                        $problems[] = new BwlProblem($step->line, 'Say which email is answered: server reply to=<the test address it went to> template=<its slug> says="..."');
+                    } elseif (! $this->namesSomeone((string) $p['to'], false)) {
+                        $problems[] = new BwlProblem($step->line, "\"{$p['to']}\" is nobody: say whose email by their address or a saved name ({client.email}).");
+                    }
+                    if (empty($p['says']) && empty($p['attach']) && empty($p['attach.0'])) {
+                        $problems[] = new BwlProblem($step->line, 'A reply says something or attaches a test document: says="..." or attach="test:<kind>".');
+                    }
                 } elseif (in_array($op, ['shift_dates', 'simulate'], true) && empty($step->args['params']['case'])) {
                     $problems[] = new BwlProblem($step->line, "Say which test case: server {$op} case={case} ...");
                 }

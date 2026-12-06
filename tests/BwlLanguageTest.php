@@ -275,8 +275,18 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $what => $d) {
             $this->assertStringStartsWith("expect {$what}", $d['form']);
         }
-        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone'], array_keys(Bwl::serverOps()));
+        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'reply'], array_keys(Bwl::serverOps()));
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
+    }
+
+    public function test_a_reply_names_the_email_it_answers_and_says_or_attaches_something(): void
+    {
+        $analyzer = new BwlAnalyzer;
+        $this->assertTrue($analyzer->check('server reply to={client.email} template=case-document-request-sent attach="test:Bank statement"', ['client'], 'api')->ok());
+        $this->assertTrue($analyzer->check('server reply to=maria@qa.portify.test template=new-message says="Yes" as=someone.else@qa.portify.test', [], 'api')->ok());
+        $this->assertFalse($analyzer->check('server reply to=maria@qa.portify.test says="Yes"', [], 'api')->ok());
+        $this->assertFalse($analyzer->check('server reply to=client template=new-message says="Yes"', [], 'api')->ok());
+        $this->assertFalse($analyzer->check('server reply to=maria@qa.portify.test template=new-message', [], 'api')->ok());
     }
 
     public function test_an_email_simulation_names_its_address_and_every_other_simulation_its_case(): void
