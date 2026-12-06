@@ -41,7 +41,8 @@ final class BwlParser
         $args = match ($verb) {
             'as' => ['person' => $this->word($t, 'the person (an email or a saved {name})', $form)],
             'goto' => ['path' => $this->path($this->word($t, 'the page path', $form), $form)],
-            'click', 'check', 'uncheck', 'sign', 'wait_for' => ['target' => $this->target($t, $form)],
+            'click', 'check', 'uncheck', 'sign' => ['target' => $this->target($t, $form)],
+            'wait_for' => $this->waitFor($t, $form),
             'type', 'choose' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
             'upload' => ['target' => $this->target($t, $form), 'document' => $this->document($this->after($t, '=', 'the test document', $form), $form)],
             'drag' => ['target' => $this->target($t, $form), 'to' => $this->targetAfter($t, 'to', $form)],
@@ -244,6 +245,28 @@ final class BwlParser
         }
 
         return [$role, $this->quoted($t, 'its name', $form)];
+    }
+
+    /**
+     * `wait_for <role> "<name>"`, or `wait_for event "<name>" [on "<channel>"]` (v0.43.0, plan walk-sync-journal 06,
+     * owner 2026-12-06: sync on causes, never on timers): a live push the tab RECEIVES, for a page another person or a
+     * queued job changes after the walk's own step has settled.
+     *
+     * @return array<string, mixed>
+     */
+    private function waitFor(array &$t, string $form): array
+    {
+        if (strtolower((string) ($t[0]['v'] ?? '')) !== 'event' || ($t[0]['q'] ?? false)) {
+            return ['target' => $this->target($t, $form)];
+        }
+        array_shift($t);
+        $args = ['event' => $this->quoted($t, 'the event name', $form)];
+        if (($t[0]['v'] ?? null) === 'on' && ! ($t[0]['q'] ?? false)) {
+            array_shift($t);
+            $args['channel'] = $this->quoted($t, 'the channel', $form);
+        }
+
+        return $args;
     }
 
     private function targetAfter(array &$t, string $keyword, string $form): array

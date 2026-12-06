@@ -71,9 +71,9 @@
     },
     "wait_for": {
       "kind": "action", "read_only": true, "engine": "tab",
-      "form": "wait_for <role> \"<name>\"",
+      "form": "wait_for <role> \"<name>\" | wait_for event \"<name>\" [on \"<channel>\"]",
       "args": [{"name": "target", "type": "target"}],
-      "says": "Wait (up to 20 seconds) until something appears, e.g. wait_for text \"under review\"."
+      "says": "Wait (up to 20 seconds) until something appears, e.g. wait_for text \"under review\". Or wait for a live push the tab RECEIVES (v0.43.0): wait_for event \"<name>\" [on \"<channel>\"], for a page another person or a queued job changes after the walk's own step (a message arriving, a status changed by a job); fails if none arrives in 60 seconds. Never needed after the walk's own click: that step already waited for the page to settle."
     },
     "look": {
       "kind": "action", "read_only": true, "engine": "tab",

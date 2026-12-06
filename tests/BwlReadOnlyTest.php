@@ -32,6 +32,28 @@ BWL);
         $this->assertSame('tab', $s->steps[6]->engine());
     }
 
+    /** v0.43.0 (plan walk-sync-journal 06): a walk waits for a live push by its name, never for a timer. */
+    public function test_wait_for_an_event_parses_with_or_without_its_channel(): void
+    {
+        $s = (new BwlParser)->parse(<<<'BWL'
+wait_for event "message.sent"
+wait_for event "status.changed" on "private-case.{case}"
+wait_for text "under review"
+BWL);
+
+        $this->assertSame([], $s->problems);
+        $this->assertSame(['event' => 'message.sent'], $s->steps[0]->args);
+        $this->assertSame(['event' => 'status.changed', 'channel' => 'private-case.{case}'], $s->steps[1]->args);
+        $this->assertSame(['target' => ['text', 'under review']], $s->steps[2]->args);
+        $this->assertSame('tab', $s->steps[0]->engine());
+    }
+
+    public function test_wait_for_an_event_needs_its_name_in_quotes(): void
+    {
+        $s = (new BwlParser)->parse('wait_for event message.sent');
+        $this->assertStringContainsString('the event name in quotes', $s->problems[0]->message);
+    }
+
     public function test_only_a_click_can_be_watched(): void
     {
         $s = (new BwlParser)->parse('watch type textbox "Name" = "x"');
