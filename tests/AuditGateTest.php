@@ -129,8 +129,7 @@ click button "Book the first call"
 call POST /api/v1/client/consultations/book case_id={case} slot_id=1
 expect text "Your call is booked"
 expect email to=maria.client@example.com template=consultation-booked
-expect record Consultation where case_id={case} status=booked
-expect record Consultation where case_id={case} status!=cancelled
+expect not email to=maria.client@example.com template=consultation-booked
 BWL));
     }
 
@@ -144,8 +143,8 @@ call POST /api/v1/client/consultations/cancel case_id={case}
 call POST /api/v1/client/consultations/book case_id={case} colour=blue
 expect text "Hooray, all done"
 expect email to=maria.client@example.com template=made-up-template
-expect record Imaginary where id=1
-expect record Consultation where planet=mars
+expect fetch imaginary_booking case={case}
+expect not email to=maria.client@example.com template=also-made-up
 BWL);
         $lines = array_column($problems, 'problem', 'line');
 
@@ -155,8 +154,8 @@ BWL);
         $this->assertStringContainsString('takes no field colour', $lines[5]);
         $this->assertStringContainsString('"Hooray, all done" is not on', $lines[6]);
         $this->assertStringContainsString('no email template "made-up-template"', $lines[7]);
-        $this->assertStringContainsString('no record type Imaginary', $lines[8]);
-        $this->assertStringContainsString('has no field planet', $lines[9]);
+        $this->assertStringContainsString('no fetcher named "imaginary_booking"', $lines[8]);
+        $this->assertStringContainsString('no email template "also-made-up"', $lines[9], 'a negated check is audited like its positive');
     }
 
     public function test_a_route_for_another_audience_is_refused(): void

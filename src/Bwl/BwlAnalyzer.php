@@ -65,7 +65,7 @@ final class BwlAnalyzer
                 // `as guest`: nobody signed in, the way a payer with no account opens their link (v0.10.10).
                 $step->verb === 'as' && ($step->args['person'] ?? '') === 'guest' => null,
                 $step->verb === 'as' => [(string) ($step->args['person'] ?? ''), false],
-                $step->verb === 'expect' && in_array($step->args['what'] ?? null, ['email', 'no_email', 'notification'], true)
+                $step->verb === 'expect' && in_array($step->args['what'] ?? null, ['email', 'notification'], true)
                     => [(string) ($step->args['params']['to'] ?? ''), true],
                 $step->verb === 'show' => [(string) ($step->args['params']['to'] ?? ''), true],
                 $step->verb === 'silently' => [(string) ($step->args['person'] ?? ''), false],

@@ -24,7 +24,7 @@ expect request POST /api/proxy/v1/client/cases/{case}/who-for -> 200
 goto /client/cases/{case}/journey/declaration-and-signature
 type textbox "Type your full legal name" = "Priya Nair"
 expect text "Declaration & Signature"
-expect record CaseAgreement where case_id={case} status=signed
+expect fetch signed_agreement case={case}
 expect email to={client} template=agreement-signed-notification
 BWL;
 
@@ -63,7 +63,7 @@ BWL;
 
     public function test_a_walk_with_no_goto_is_one_off_page_segment(): void
     {
-        $s = BwlSegments::of("server make create_test_case as=case\nexpect record CaseModel where id={case}");
+        $s = BwlSegments::of("server make create_test_case as=case\nexpect fetch the_case case={case}");
 
         $this->assertCount(1, $s);
         $this->assertFalse($s[0]['page']);

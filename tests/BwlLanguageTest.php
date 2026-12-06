@@ -20,8 +20,8 @@ type textbox "Reason for requesting instalments (optional)" = "Two payments help
 click button "Send request"
 expect request POST /journey/instalment-unlock-request -> 200
 expect text "under review"
-expect no_console_errors
-expect record InstalmentUnlockRequest where case_id={case} status=pending decider_type=admin count=1
+expect not console_errors
+expect fetch pending_admin_request case={case} count=1
 expect email to=admins template=instalment-unlock-requested-admin
 server run instalments:advance case={case}
 upload button "Passport" = test:passport
@@ -39,7 +39,7 @@ click button "Void invoice"
 expect text "Void this invoice?"
 expect request POST /void -> 200
 call POST /api/v1/x a=1
-expect record Invoice where status=void count=1
+expect fetch void_invoice count=1
 expect request POST /x -> 200
 BWL);
         $engines = array_column($script->toArray()['steps'], 'engine');
@@ -91,7 +91,8 @@ BWL);
         $this->assertSame('Two payments help', $steps[4]['args']['value']);
         $this->assertSame(['what' => 'request', 'method' => 'POST', 'path' => '/journey/instalment-unlock-request', 'status' => 200], $steps[6]['args']);
         $this->assertSame('tab', $steps[7]['engine']);
-        $this->assertSame(['what' => 'record', 'model' => 'InstalmentUnlockRequest', 'where' => ['case_id' => '{case}', 'status' => 'pending', 'decider_type' => 'admin'], 'count' => 1], $steps[9]['args']);
+        $this->assertSame(['what' => 'console_errors', 'negated' => true], $steps[8]['args']);
+        $this->assertSame(['what' => 'fetch', 'name' => 'pending_admin_request', 'params' => ['case' => '{case}', 'count' => '1']], $steps[9]['args']);
         $this->assertSame('server', $steps[9]['engine']);
         $this->assertSame(['command' => 'instalments:advance', 'case' => '{case}'], $steps[11]['args']['params']);
         $this->assertSame(['row', 'Bank statement'], $steps[13]['args']['target']);
@@ -102,13 +103,13 @@ BWL);
     {
         // 2026-12-01: "this client is no longer in the waiting banner" while other clients still wait.
         $script = (new BwlAnalyzer)->check("expect text \"Ana Marketplace\" in \"waiting on a payment-plan decision\"
-expect no_text \"Ana Marketplace\" in \"waiting on a payment-plan decision\"
+expect not text \"Ana Marketplace\" in \"waiting on a payment-plan decision\"
 expect text \"Approved\"");
 
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
         $steps = $script->toArray()['steps'];
         $this->assertSame(['what' => 'text', 'words' => 'Ana Marketplace', 'within' => 'waiting on a payment-plan decision'], $steps[0]['args']);
-        $this->assertSame(['what' => 'no_text', 'words' => 'Ana Marketplace', 'within' => 'waiting on a payment-plan decision'], $steps[1]['args']);
+        $this->assertSame(['what' => 'text', 'negated' => true, 'words' => 'Ana Marketplace', 'within' => 'waiting on a payment-plan decision'], $steps[1]['args']);
         $this->assertSame(['what' => 'text', 'words' => 'Approved'], $steps[2]['args']);
         $this->assertFalse((new BwlAnalyzer)->check('expect text "Ana" in')->ok(), 'in needs the words of the banner.');
     }
@@ -116,12 +117,12 @@ expect text \"Approved\"");
     public function test_one_entry_of_a_list_is_found_by_its_own_address(): void
     {
         // The entry's CTA names its own case, so another client, or this client's other case, cannot pass for it.
-        $script = (new BwlAnalyzer)->check("expect link_to \"/admin/cases/{case}/instalment-request\" in \"waiting on a payment-plan decision\"\nexpect no_link_to \"/admin/cases/{case}/instalment-request\"", ['case']);
+        $script = (new BwlAnalyzer)->check("expect link_to \"/admin/cases/{case}/instalment-request\" in \"waiting on a payment-plan decision\"\nexpect not link_to \"/admin/cases/{case}/instalment-request\"", ['case']);
 
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
         $steps = $script->toArray()['steps'];
         $this->assertSame(['what' => 'link_to', 'href' => '/admin/cases/{case}/instalment-request', 'within' => 'waiting on a payment-plan decision'], $steps[0]['args']);
-        $this->assertSame(['what' => 'no_link_to', 'href' => '/admin/cases/{case}/instalment-request'], $steps[1]['args']);
+        $this->assertSame(['what' => 'link_to', 'negated' => true, 'href' => '/admin/cases/{case}/instalment-request'], $steps[1]['args']);
         $this->assertSame('tab', $steps[0]['engine']);
     }
 
@@ -129,11 +130,11 @@ expect text \"Approved\"");
     {
         // 2026-12-02: visible had no opposite, so "no Mark paid on a paid row" could not be written.
         $script = (new BwlAnalyzer)->check("expect visible button \"Mark paid\"
-expect no_visible button \"Mark paid\"", []);
+expect not visible button \"Mark paid\"", []);
 
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
         $steps = $script->toArray()['steps'];
-        $this->assertSame(['what' => 'no_visible', 'target' => ['button', 'Mark paid']], $steps[1]['args']);
+        $this->assertSame(['what' => 'visible', 'negated' => true, 'target' => ['button', 'Mark paid']], $steps[1]['args']);
         $this->assertSame('tab', $steps[1]['engine']);
     }
 
@@ -155,13 +156,13 @@ expect enabled button \"Confirm: Decline for good\" in dialog \"Add partner\"", 
         // Owner 2026-12-03: "is it possible for expect to target specific elements/containers".
         $script = (new BwlAnalyzer)->check("expect text \"Cara Writes\" in dialog \"Message your consultant\"
 expect visible button \"Send\" in dialog \"Message your consultant\"
-expect no_text \"Cara Writes\" in \"waiting on a payment-plan decision\"", []);
+expect not text \"Cara Writes\" in \"waiting on a payment-plan decision\"", []);
 
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
         $steps = $script->toArray()['steps'];
         $this->assertSame(['what' => 'text', 'words' => 'Cara Writes', 'within_target' => ['dialog', 'Message your consultant']], $steps[0]['args']);
         $this->assertSame(['what' => 'visible', 'target' => ['button', 'Send'], 'within_target' => ['dialog', 'Message your consultant']], $steps[1]['args']);
-        $this->assertSame(['what' => 'no_text', 'words' => 'Cara Writes', 'within' => 'waiting on a payment-plan decision'], $steps[2]['args'], 'the words form is unchanged');
+        $this->assertSame(['what' => 'text', 'negated' => true, 'words' => 'Cara Writes', 'within' => 'waiting on a payment-plan decision'], $steps[2]['args'], 'the words form is unchanged');
         $this->assertFalse((new BwlAnalyzer)->check('expect text "Ana" in sidebar "Menu"')->ok(), 'only a known role can be a container.');
     }
 
@@ -197,16 +198,16 @@ server clock case={case} by=2w", ['case'], 'api');
     {
         // Owner 2026-12-03: assert a Porter answer by what it MEANS, judged by a model on the queue.
         $script = (new BwlAnalyzer)->check("expect says \"the passport copy is still missing\" about \"what is left on my file?\" from response:data.message.content
-expect no_says \"names the employer's flag\" in region \"Porter\"
-expect says \"a short summary of the funds letter\" from \"record:ConversationNote.body where conversation_id={thread}\"", ['thread']);
+expect not says \"names the employer's flag\" in region \"Porter\"
+expect says \"a short summary of the funds letter\" from saved:note", ['thread']);
 
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
         $steps = $script->toArray()['steps'];
         $this->assertSame(['what' => 'says', 'claim' => 'the passport copy is still missing', 'about' => 'what is left on my file?', 'from' => 'response:data.message.content'], $steps[0]['args']);
-        $this->assertSame(['what' => 'no_says', 'claim' => "names the employer's flag", 'within_target' => ['region', 'Porter']], $steps[1]['args']);
-        $this->assertSame('record:ConversationNote.body where conversation_id={thread}', $steps[2]['args']['from']);
+        $this->assertSame(['what' => 'says', 'negated' => true, 'claim' => "names the employer's flag", 'within_target' => ['region', 'Porter']], $steps[1]['args']);
+        $this->assertSame('saved:note', $steps[2]['args']['from']);
         $this->assertFalse((new BwlAnalyzer)->check('expect says')->ok(), 'says needs what the content must convey.');
-        $this->assertFalse((new BwlAnalyzer)->check('expect says "x" from somewhere')->ok(), 'from names response or a record.');
+        $this->assertFalse((new BwlAnalyzer)->check('expect says "x" from somewhere')->ok(), 'from names response or a saved value.');
         $this->assertFalse((new BwlAnalyzer)->check('expect says "x" loudly')->ok(), 'an unknown word is named.');
         $after = (new BwlAnalyzer)->check('expect says "you have 3 open cases" about "how many cases do I have?" after "@porter how many cases do I have?" in region "Messages"');
         $this->assertTrue($after->ok(), json_encode($after->toArray()['problems']));
@@ -222,7 +223,7 @@ expect says \"a short summary of the funds letter\" from \"record:ConversationNo
             'goto client/cases',                       // 4 no leading slash
             'upload textbox "File" = C:/real.pdf',     // 5 not a test document
             'expect request POST /x -> ok',            // 6 bad status
-            'expect record Case status=open',          // 7 missing where
+            'expect fetch',                            // 7 no fetcher named
             'goto /client/cases/{case}',               // 8 read before saved
             'server teleport',                         // 9 unknown server op
             'server pay',                              // 10 no case
@@ -312,26 +313,21 @@ call POST /api/v1/client/cases/{case}/journey/instalment-unlock-request reason=\
         $this->assertSame('server', $step['engine']);
         $this->assertSame(['method' => 'POST', 'path' => '/api/v1/client/cases/{case}/journey/instalment-unlock-request', 'body' => ['reason' => 'Two payments help']], $step['args']);
     }
-    public function test_a_walk_saves_an_id_the_product_made_from_a_record_or_the_last_answer(): void
+    /** v0.41.0: a record the product made is saved by the walk's own named fetch; save keeps path, response and words. */
+    public function test_a_walk_saves_an_id_the_product_made_by_its_named_fetch_or_the_last_answer(): void
     {
         $script = (new BwlAnalyzer)->check(implode("\n", [
             'server make create_test_case client=maria@example.com package="study permit" as=case',
-            'save request = "record:InstalmentUnlockRequest.id where case_id={case} status=pending"',
+            'server fetch pending_request case={case} as=request',
             'save payment = "response:data.id"',
-            'call POST /api/v1/admin/finance/instalment-unlock-requests/{request}/approve',
+            'call POST /api/v1/admin/finance/instalment-unlock-requests/{request.id}/approve',
         ]), [], 'api');
 
         $this->assertTrue($script->ok(), implode(' ', array_map(fn ($p) => $p->message, $script->problems)));
-        $this->assertSame('record:InstalmentUnlockRequest.id where case_id={case} status=pending', $script->toArray()['steps'][1]['args']['value']);
+        $this->assertSame('response:data.id', $script->toArray()['steps'][2]['args']['value']);
 
-        // Unquoted reads the same: the value is the rest of the line.
-        $bare = (new BwlAnalyzer)->check("server make create_test_case client=maria@example.com package=x as=case
-save request = record:InstalmentUnlockRequest.id where case_id={case}", [], 'api');
-        $this->assertTrue($bare->ok());
-        $this->assertSame('record:InstalmentUnlockRequest.id where case_id={case}', $bare->toArray()['steps'][1]['args']['value']);
-
-        // The {case} inside the quote is a read like any other: it must be saved first.
-        $early = (new BwlAnalyzer)->check('save request = "record:InstalmentUnlockRequest.id where case_id={case}"', [], 'api');
+        // The {case} the fetch reads is a read like any other: it must be saved first.
+        $early = (new BwlAnalyzer)->check('server fetch pending_request case={case} as=request', [], 'api');
         $this->assertFalse($early->ok());
         $this->assertStringContainsString('{case} is read before anything saved it', $early->problems[0]->message);
     }

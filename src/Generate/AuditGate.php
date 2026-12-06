@@ -183,22 +183,10 @@ final class AuditGate
                 return "\"{$words}\" is not on ".($page ?? 'any page')." as far as the code and the pages read show. Read the page with browse, or quote what it says.";
             }
         }
-        if ($what === 'email' || $what === 'no_email') {
+        if ($what === 'email') {
             $slug = (string) ($a['params']['template'] ?? '');
             if ($slug !== '' && $dumps->template($slug) === null) {
                 return "There is no email template \"{$slug}\".";
-            }
-        }
-        if ($what === 'record') {
-            $model = $dumps->model((string) $a['model']);
-            if ($model === null) {
-                return "There is no record type {$a['model']}.";
-            }
-            // `field!=value` arrives as the key "field!" (the parser splits on the first "="): it names the same field.
-            $fields = array_map(fn ($k) => rtrim((string) $k, '!'), array_keys((array) $a['where']));
-            $unknown = array_values(array_diff($fields, $model['fields']));
-            if ($unknown !== []) {
-                return "{$a['model']} has no field ".implode(', ', $unknown).'.';
             }
         }
 

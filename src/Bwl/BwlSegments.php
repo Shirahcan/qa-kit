@@ -14,10 +14,10 @@ final class BwlSegments
 {
     /**
      * Read off the language's own engines (Bwl::verbs / Bwl::expectations): a `tab` step runs on the page. Besides
-     * those, a `say` caption belongs to the page it explains, and `says` / `no_says` / `request` read what that page
-     * showed or sent.
+     * those, a `say` caption belongs to the page it explains, and `says` (negated or not) / `request` read what that
+     * page showed or sent.
      */
-    private const ALSO_ON_THE_PAGE = ['say', 'says', 'no_says', 'request'];
+    private const ALSO_ON_THE_PAGE = ['say', 'says', 'request'];
 
     /**
      * @return list<array{page: bool, path: ?string, pin: ?int, pins: list<int>, as: ?string, lines: list<int>, steps: list<BwlStep>, at?: int}>

@@ -47,11 +47,31 @@ class BwlNegationAndFetchTest extends TestCase
         $this->assertSame([], $p->parse('expect text "not here"')->problems, 'a quoted not is words, never the negation');
     }
 
-    public function test_the_old_no_forms_still_parse_until_every_walk_is_converted(): void
+    /** v0.41.0 (plan walk-raw-queries-out 07): every old form is refused, and the refusal names what replaced it. */
+    public function test_the_old_forms_are_refused_naming_their_replacement(): void
     {
-        $s = (new BwlParser)->parse("expect no_text \"x\"\nexpect no_console_errors");
-        $this->assertSame([], $s->problems);
-        $this->assertSame('no_text', $s->steps[0]->args['what']);
+        $p = new BwlParser;
+        $cases = [
+            'expect no_text "x"' => 'write expect not text',
+            'expect no_console_errors' => 'write expect not console_errors',
+            'expect no_visible button "Delete"' => 'write expect not visible',
+            'expect no_email to=a@qa.portify.test template=x' => 'write expect not email',
+            'expect no_says "x"' => 'write expect not says',
+            'expect no_link_to "/x"' => 'write expect not link_to',
+            'expect record User where email=x' => 'expect fetch <its name>',
+            'save who = "record:User.email where id=1"' => 'server fetch <its name>',
+            'save who = record:User.email where id=1' => 'server fetch <its name>',
+            'expect says "x" from "record:Note.body where case_id=1"' => 'saved:<name>',
+        ];
+        foreach ($cases as $line => $names) {
+            $problems = $p->parse($line)->problems;
+            $this->assertNotSame([], $problems, $line);
+            $this->assertStringContainsString($names, $problems[0]->message, $line);
+        }
+        foreach (['no_text', 'no_says', 'no_email', 'no_visible', 'no_link_to', 'no_console_errors', 'record'] as $gone) {
+            $this->assertArrayNotHasKey($gone, Bwl::expectations(), "{$gone} is no longer taught");
+        }
+        $this->assertStringNotContainsString('record:', Bwl::verbs()['save']['says'], 'save no longer teaches a raw query');
     }
 
     public function test_expect_fetch_names_its_fetcher_and_reads_saved_values(): void

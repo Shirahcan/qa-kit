@@ -46,7 +46,7 @@ final class BwlParser
             'upload' => ['target' => $this->target($t, $form), 'document' => $this->document($this->after($t, '=', 'the test document', $form), $form)],
             'drag' => ['target' => $this->target($t, $form), 'to' => $this->targetAfter($t, 'to', $form)],
             'press' => ['key' => $this->word($t, 'the key', $form)],
-            'save' => ['name' => $this->name($this->word($t, 'the name', $form), $form), 'value' => $this->rest($this->after($t, '=', 'the value', $form), $t)],
+            'save' => $this->save($t, $form),
             'call' => $this->call($t, $form),
             'server' => $this->server($t, $form),
             'expect' => $this->expect($t),
@@ -257,8 +257,24 @@ final class BwlParser
     }
 
     /**
-     * A save's value is the rest of the line, so `save x = record:Model.id where case_id={case}` reads the same quoted
-     * or not (v0.9.3).
+     * `save <name> = <value>`. A raw `record:` query is refused (v0.41.0, plan walk-raw-queries-out 07): the walk's own
+     * named fetch saves a record instead.
+     *
+     * @return array{name: string, value: string}
+     */
+    private function save(array &$t, string $form): array
+    {
+        $name = $this->name($this->word($t, 'the name', $form), $form);
+        $value = $this->rest($this->after($t, '=', 'the value', $form), $t);
+        if (str_starts_with(ltrim($value), 'record:')) {
+            throw new \InvalidArgumentException("save {$name} = \"record:...\" is a raw query, which a walk never carries: craft a named fetcher for it and write server fetch <its name> [<param>={value} ...] as={$name}.");
+        }
+
+        return ['name' => $name, 'value' => $value];
+    }
+
+    /**
+     * A save's value is the rest of the line, so it reads the same quoted or not (v0.9.3).
      *
      * @param  list<array{v: string, q: bool}>  $t
      */
@@ -385,8 +401,12 @@ final class BwlParser
         if ($negated && $what === 'not') {
             throw new \InvalidArgumentException('"not not" cancels itself: write the check without either.');
         }
-        if ($negated && str_starts_with($what, 'no_')) {
-            throw new \InvalidArgumentException("\"{$what}\" is already negative: write expect not ".substr($what, 3).'.');
+        // v0.41.0 (plan walk-raw-queries-out 07): the old forms are refused, each naming what replaced it.
+        if (str_starts_with($what, 'no_')) {
+            throw new \InvalidArgumentException("\"{$what}\" is the old negative: write expect not ".substr($what, 3).' (one negation for every check).');
+        }
+        if ($what === 'record') {
+            throw new \InvalidArgumentException('expect record is a raw query, which a walk never carries: craft a named fetcher for it and write expect fetch <its name> [<param>={value} ...] (expect not fetch ... for none).');
         }
         if (! isset($kinds[$what])) {
             throw new \InvalidArgumentException("\"{$what}\" is not something to expect. Use one of: ".implode(', ', array_keys($kinds)).'.');
@@ -397,24 +417,23 @@ final class BwlParser
             'toast' => ['words' => $this->quoted($t, 'the words', $form)],
             // `in "<words>"` narrows the look to one banner, card or section (2026-12-01: "this client is no longer in
             // the waiting banner" was written as "the banner is gone", which is false while anyone else waits).
-            'link_to', 'no_link_to' => ['href' => $this->quoted($t, 'the part of the address', $form)]
+            'link_to' => ['href' => $this->quoted($t, 'the part of the address', $form)]
                 + $this->within($t, $form),
-            'text', 'no_text' => ['words' => $this->quoted($t, 'the words', $form)]
+            'text' => ['words' => $this->quoted($t, 'the words', $form)]
                 + $this->within($t, $form),
             'field' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)]
                 + $this->within($t, $form),
-            'visible', 'no_visible', 'disabled', 'enabled' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
+            'visible', 'disabled', 'enabled' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
             // v0.11.0 (owner 2026-12-03): dynamic text (a Porter answer, a drafted note) is checked for its MEANING by a
             // model on the queue, which must quote the content word for word to pass.
-            'says', 'no_says' => $this->says($t, $form),
+            'says' => $this->says($t, $form),
             'request' => $this->request($t, $form),
             // v0.13.0: one field of the last call's answer; rows[field=value] picks the row (owner 2026-12-03).
             'response' => ['path' => $this->word($t, 'the path in the answer', $form), 'value' => $this->after($t, '=', 'the value', $form)],
-            'no_console_errors', 'console_errors' => [],
-            'record' => $this->record($t, $form),
+            'console_errors' => [],
             // The walk's own named fetcher as a check (v0.39.0): its name, then the values it takes.
             'fetch' => ['name' => $this->word($t, 'the name of the walk\'s fetcher', $form), 'params' => $this->params($t, $form)],
-            'email', 'no_email', 'notification' => ['params' => $this->params($t, $form)],
+            'email', 'notification' => ['params' => $this->params($t, $form)],
         };
     }
 
@@ -439,11 +458,11 @@ final class BwlParser
     }
 
     /**
-     * `expect says|no_says "<claim>" [about "<question>"] [after "<words>"] [in ...] [from <source>]`, the optional parts
+     * `expect [not] says "<claim>" [about "<question>"] [after "<words>"] [in ...] [from <source>]`, the optional parts
      * in any order. Without `after` the content is already only what is new: the last call's answer, a record made
      * during the walk, or (in the tab) what appeared since the step before.
      * `from` (server walks): `response` (the last call's answer), `response:<path>` (one field of it), or
-     * `"record:Model.field where ..."` (text the product saved).
+     * `saved:<name>` (text the walk's own named fetch saved). The raw `"record:..."` source is refused since v0.41.0.
      *
      * @return array{claim: string, about?: string, after?: string, within?: string, within_target?: array{0: string, 1: string}, from?: string}
      */
@@ -470,7 +489,7 @@ final class BwlParser
                 $saved = (bool) preg_match('/^saved:[a-z][a-z0-9_]*$/', $source['v'] ?? '');
                 if ($source === null || $source['v'] === ''
                     || (! $source['q'] && ! $saved && $source['v'] !== 'response' && ! str_starts_with($source['v'], 'response:'))
-                    || ($source['q'] && ! $saved && ! str_starts_with($source['v'], 'record:'))) {
+                    || ($source['q'] && ! $saved)) {
                     throw new \InvalidArgumentException('After from, say response, response:<path> or saved:<name> (a value your named fetch saved). The form is: '.$form);
                 }
                 $out['from'] = $source['v'];
@@ -496,23 +515,5 @@ final class BwlParser
         }
 
         return ['method' => $method, 'path' => $path, 'status' => (int) $status];
-    }
-
-    /** @return array{model: string, where: array<string, string>, count: ?int} */
-    private function record(array &$t, string $form): array
-    {
-        $model = $this->word($t, 'the record type', $form);
-        if (($t[0]['v'] ?? null) !== 'where') {
-            throw new \InvalidArgumentException("Missing \"where\". The form is: {$form}");
-        }
-        array_shift($t);
-        $where = $this->params($t, $form);
-        $count = isset($where['count']) ? (int) $where['count'] : null;
-        unset($where['count']);
-        if ($where === []) {
-            throw new \InvalidArgumentException("Say which records: field=value after where. The form is: {$form}");
-        }
-
-        return ['model' => $model, 'where' => $where, 'count' => $count];
     }
 }
