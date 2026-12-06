@@ -10,6 +10,14 @@ use Shirahcan\QaKit\Bwl\BwlParser;
 /** v0.39.0 (owner 2026-12-06): one negation for every check (`expect not <check>`), and `expect fetch <name>`. */
 class BwlNegationAndFetchTest extends TestCase
 {
+    public function test_says_reads_a_value_the_walks_named_fetch_saved(): void
+    {
+        $p = new \Shirahcan\QaKit\Bwl\BwlParser;
+        $this->assertSame('saved:reply', $p->parse('expect says "explains it" from saved:reply')->steps[0]->args['from']);
+        $this->assertSame('saved:reply', $p->parse('expect says "explains it" from "saved:reply"')->steps[0]->args['from']);
+        $this->assertStringContainsString('saved:<name>', $p->parse('expect says "explains it" from saved:')->problems[0]->message);
+    }
+
     /** Every kind, positive and negated, parses to the same args with negated set only on the second. */
     public function test_every_kind_negates_the_same_way(): void
     {

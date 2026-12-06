@@ -465,10 +465,13 @@ final class BwlParser
             } elseif ($key === 'from' && ! isset($out['from'])) {
                 array_shift($t);
                 $source = array_shift($t);
+                // saved:<name> (v0.39.1): text the walk's own named fetch saved (server fetch <name> ... as=<name>),
+                // the replacement for the raw "record:..." source.
+                $saved = (bool) preg_match('/^saved:[a-z][a-z0-9_]*$/', $source['v'] ?? '');
                 if ($source === null || $source['v'] === ''
-                    || (! $source['q'] && $source['v'] !== 'response' && ! str_starts_with($source['v'], 'response:'))
-                    || ($source['q'] && ! str_starts_with($source['v'], 'record:'))) {
-                    throw new \InvalidArgumentException('After from, say response, response:<path> or "record:Model.field where ...". The form is: '.$form);
+                    || (! $source['q'] && ! $saved && $source['v'] !== 'response' && ! str_starts_with($source['v'], 'response:'))
+                    || ($source['q'] && ! $saved && ! str_starts_with($source['v'], 'record:'))) {
+                    throw new \InvalidArgumentException('After from, say response, response:<path> or saved:<name> (a value your named fetch saved). The form is: '.$form);
                 }
                 $out['from'] = $source['v'];
             } else {
