@@ -60,5 +60,13 @@ class AuditGateResourcesTest extends RegisterTestCase
         $this->assertStringContainsString('needs package=', implode(' ', $gate('server make case as=case')));
         $this->assertStringContainsString('no resource to fetch called "invoice"', implode(' ', $gate('server fetch invoice as=i')));
         $this->assertStringContainsString('server make case: A case with its client.', BwlSpec::text());
+
+        // v0.37.0: the walk's own named fetchers pass; a raw record line and another kind of the same name do not.
+        $own = fn (string $s) => array_column((new AuditGate)->check((new BwlAnalyzer)->check($s), $dumps, [], 'tab', $s, ['paid_payment' => 'fetch', 'note' => 'make']), 'problem');
+        $this->assertSame([], $own('server fetch paid_payment case=1 as=p'));
+        $this->assertSame([], $own('server make note case=1 as=n'), 'a named make is not taken for a missing operation');
+        $this->assertStringContainsString('craft a named fetcher', implode(' ', $own('server fetch record model=Payment as=p')));
+        $this->assertStringContainsString('write server fetch paid_payment', implode(' ', $own('server make paid_payment as=p')));
+        $this->assertStringContainsString('no resource to fetch called "other"', implode(' ', $own('server fetch other as=o')), 'another walk\'s name is never known here');
     }
 }

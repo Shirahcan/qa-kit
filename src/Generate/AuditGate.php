@@ -40,12 +40,22 @@ final class AuditGate
     }
 
     /**
+     * This walk's own named fetchers, name => kind (fetch|make), v0.37.0: a `server fetch <name>` / `server make <name>`
+     * naming one of them is the walk's own read or write, not an unknown resource.
+     *
+     * @var array<string, string>
+     */
+    private array $fetchers = [];
+
+    /**
      * @param  list<string>  $given  names the walk starts with
+     * @param  array<string, string>  $fetchers  this walk's own named fetchers, name => kind (v0.37.0)
      * @return list<array{line: int, problem: string}>
      */
-    public function check(BwlScript $walk, DumpReader $dumps, array $given = [], string $engine = 'tab', string $script = ''): array
+    public function check(BwlScript $walk, DumpReader $dumps, array $given = [], string $engine = 'tab', string $script = '', array $fetchers = []): array
     {
         $this->dynamic = self::dynamicText($script);
+        $this->fetchers = $fetchers;
         $out = [];
         foreach ((new BwlAnalyzer)->analyze($walk, $given, $engine)->problems as $p) {
             if ($p->severity === 'error') {
@@ -85,7 +95,7 @@ final class AuditGate
                     $problem = $this->resource($a);
                     $op = (string) ($a['params']['operation'] ?? '');
                     if ($problem === null && $a['op'] === 'make' && $op !== '' && ! $dumps->operation($op)
-                        && ($this->resources()?->maker($op) === null)) {
+                        && ($this->resources()?->maker($op) === null) && ($this->fetchers[$op] ?? null) !== 'make') {
                         $problem = "There is no test-data operation \"{$op}\" (and no resource by that name).";
                     }
                     break;
@@ -128,6 +138,14 @@ final class AuditGate
             return null;
         }
         $key = (string) ($a['params']['operation'] ?? $a['params']['resource'] ?? '');
+        // Walks never carry raw queries (v0.37.0): a read or write no resource gives is a named fetcher of this walk.
+        if ($key === 'record') {
+            return "server {$a['op']} record is a raw query, which a walk never carries: craft a named fetcher for it (craft_fetcher) and write server {$a['op']} <its name>.";
+        }
+        if ($key !== '' && ($this->fetchers[$key] ?? null) !== null) {
+            return $this->fetchers[$key] === $a['op'] ? null
+                : "\"{$key}\" is this walk's {$this->fetchers[$key]} fetcher: write server {$this->fetchers[$key]} {$key}.";
+        }
         if ($key === '' || ($a['op'] === 'make' && $registry->maker($key) === null)) {
             return null;
         }
