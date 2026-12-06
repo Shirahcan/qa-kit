@@ -68,5 +68,11 @@ class AuditGateResourcesTest extends RegisterTestCase
         $this->assertStringContainsString('craft a named fetcher', implode(' ', $own('server fetch record model=Payment as=p')));
         $this->assertStringContainsString('write server fetch paid_payment', implode(' ', $own('server make paid_payment as=p')));
         $this->assertStringContainsString('no resource to fetch called "other"', implode(' ', $own('server fetch other as=o')), 'another walk\'s name is never known here');
+
+        // v0.39.0: expect fetch names the walk's own read; a negated text need not be in the code.
+        $this->assertSame([], $own('expect fetch paid_payment case=1'));
+        $this->assertSame([], $own('expect not fetch paid_payment case=1'));
+        $this->assertStringContainsString('not a read', implode(' ', $own('expect fetch note case=1')));
+        $this->assertStringContainsString('no fetcher named "other"', implode(' ', $own('expect fetch other')));
     }
 }

@@ -91,6 +91,13 @@ goto /client/cases/{case}
         $this->assertStringContainsString('"Pay now" is not on /client/cases/{case}', $bad[0]['problem']);
     }
 
+    public function test_negated_words_need_not_be_in_the_code_and_a_negated_control_still_must(): void
+    {
+        $walk = "server make create_test_case as=case\nas maria.client@example.com\ngoto /client/cases/{case}\n";
+        $this->assertSame([], $this->audit($walk.'expect not text "Pay now"'), 'words that must be absent are absent from the code too');
+        $this->assertNotSame([], $this->audit($walk.'expect not disabled button "Pay now"'), 'not disabled names a control that must be there');
+    }
+
     public function test_words_on_a_dynamic_text_line_are_left_to_the_auditor_and_nothing_else_is(): void
     {
         // Portify 2026-12-05: `toast.success(n === 0 ? 'Nothing was unread.' : ...)` is in no extracted page text.

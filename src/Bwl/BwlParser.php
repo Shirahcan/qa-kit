@@ -374,13 +374,26 @@ final class BwlParser
     private function expect(array &$t): array
     {
         $kinds = Bwl::expectations();
+        // v0.39.0 (owner 2026-12-06): ONE negation for every check, whatever follows: `expect not <check>` reads the
+        // check exactly as its positive form and marks it negated. Engines invert the verdict in one place.
+        $negated = false;
+        if (($t[0]['v'] ?? null) === 'not' && ! ($t[0]['q'] ?? false)) {
+            array_shift($t);
+            $negated = true;
+        }
         $what = strtolower((string) (array_shift($t)['v'] ?? ''));
+        if ($negated && $what === 'not') {
+            throw new \InvalidArgumentException('"not not" cancels itself: write the check without either.');
+        }
+        if ($negated && str_starts_with($what, 'no_')) {
+            throw new \InvalidArgumentException("\"{$what}\" is already negative: write expect not ".substr($what, 3).'.');
+        }
         if (! isset($kinds[$what])) {
             throw new \InvalidArgumentException("\"{$what}\" is not something to expect. Use one of: ".implode(', ', array_keys($kinds)).'.');
         }
         $form = (string) $kinds[$what]['form'];
 
-        return ['what' => $what] + match ($what) {
+        return ['what' => $what] + ($negated ? ['negated' => true] : []) + match ($what) {
             'toast' => ['words' => $this->quoted($t, 'the words', $form)],
             // `in "<words>"` narrows the look to one banner, card or section (2026-12-01: "this client is no longer in
             // the waiting banner" was written as "the banner is gone", which is false while anyone else waits).
@@ -397,8 +410,10 @@ final class BwlParser
             'request' => $this->request($t, $form),
             // v0.13.0: one field of the last call's answer; rows[field=value] picks the row (owner 2026-12-03).
             'response' => ['path' => $this->word($t, 'the path in the answer', $form), 'value' => $this->after($t, '=', 'the value', $form)],
-            'no_console_errors' => [],
+            'no_console_errors', 'console_errors' => [],
             'record' => $this->record($t, $form),
+            // The walk's own named fetcher as a check (v0.39.0): its name, then the values it takes.
+            'fetch' => ['name' => $this->word($t, 'the name of the walk\'s fetcher', $form), 'params' => $this->params($t, $form)],
             'email', 'no_email', 'notification' => ['params' => $this->params($t, $form)],
         };
     }

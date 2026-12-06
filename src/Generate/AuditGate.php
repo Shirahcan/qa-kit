@@ -158,7 +158,20 @@ final class AuditGate
     private function expectation(array $a, ?string $page, DumpReader $dumps): ?string
     {
         $what = (string) ($a['what'] ?? '');
-        $words = match ($what) {
+        // v0.39.0: `not text|toast|visible` checks words are ABSENT, so they need not be in the code. `not disabled` /
+        // `not enabled` still name a control that is there.
+        $absent = ! empty($a['negated']) && in_array($what, ['text', 'toast', 'visible'], true);
+        if ($what === 'fetch') {
+            $name = (string) ($a['name'] ?? '');
+            $kind = $this->fetchers[$name] ?? null;
+
+            return match (true) {
+                $kind === 'fetch' => null,
+                $kind !== null => "\"{$name}\" is this walk's {$kind} fetcher, not a read: expect fetch names a fetch.",
+                default => "There is no fetcher named \"{$name}\" in this walk: craft it (craft_fetcher) before expecting it.",
+            };
+        }
+        $words = $absent ? null : match ($what) {
             'text', 'toast' => (string) ($a['words'] ?? ''),
             'visible', 'disabled', 'enabled' => (string) (($a['target'] ?? [])[1] ?? ''),
             default => null,
