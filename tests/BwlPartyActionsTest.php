@@ -57,6 +57,10 @@ class BwlPartyActionsTest extends TestCase
         $p = $this->problems("silently as {admin}\nclick button \"Approve\"\nend silently");
         $this->assertCount(1, $p);
         $this->assertStringContainsString('cannot run in a silent part', $p[0]);
+        // It names only forms the parser accepts (2026-12-06: it still named "record" and "no_email").
+        $this->assertStringContainsString('expect response / request / fetch / email / notification / says', $p[0]);
+        $this->assertStringNotContainsString('record', $p[0]);
+        $this->assertStringNotContainsString('no_email', $p[0]);
     }
 
     public function test_only_end_silently_ends(): void

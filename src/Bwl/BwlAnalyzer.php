@@ -149,7 +149,10 @@ final class BwlAnalyzer
                 $silent = null;
             } elseif ($silent !== null && ! in_array($step->verb, [...Bwl::SILENT_VERBS, 'for', 'end'], true)
                 && ! ($step->verb === 'expect' && in_array($step->args['what'] ?? null, Bwl::SILENT_EXPECTS, true))) {
-                $problems[] = new BwlProblem($step->line, "\"{$step->verb}\" cannot run in a silent part (line {$silent}): only call, save, server, say and expect response / request / record / email / no_email / notification / says. End it first (end silently).");
+                // Built from the constants, so the message never names a form the parser refuses (2026-12-06: it still said
+                // "record" and "no_email", both refused since v0.41.0).
+                $problems[] = new BwlProblem($step->line, "\"{$step->verb}\" cannot run in a silent part (line {$silent}): only "
+                    .implode(', ', Bwl::SILENT_VERBS).' and expect '.implode(' / ', Bwl::SILENT_EXPECTS).' (expect not ... for any of them). End it first (end silently).');
             }
             if ($step->verb === 'show' && (empty($step->args['params']['to']) || empty($step->args['params']['template']))) {
                 $problems[] = new BwlProblem($step->line, 'Say whose email and which: show email to={client} template=<slug>.');
