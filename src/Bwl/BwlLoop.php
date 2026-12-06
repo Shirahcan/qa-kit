@@ -33,7 +33,7 @@ final class BwlLoop
         $list = (string) $for['args']['list'];
         $end = self::matchingEnd($steps, $cursor);
         if (! isset($saved[$list.'.count'])) {
-            throw new \DomainException("{{$list}} is not a list: fetch it with pick=all (server fetch record ... pick=all as={$list}).");
+            throw new \DomainException("{{$list}} is not a list: fetch it with a named fetch whose spec picks all (server fetch <name> ... as={$list}).");
         }
         $count = (int) $saved[$list.'.count'];
         if ($count > self::MAX_ITEMS) {

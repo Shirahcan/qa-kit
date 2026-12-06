@@ -18,7 +18,7 @@ class BwlLoopAndResourcesTest extends TestCase
 {
     private const LOOP = <<<'BWL'
         server make case package="study permit" as=case
-        server fetch record model=CaseApplicant where="case_id={case}" pick=all as=applicants
+        server fetch applicants case={case} as=applicants
         for each applicant in {applicants} at least 1
           as consultant@example.com
           goto /consultant/cases/{case}/applicants/{applicant.id}
@@ -38,9 +38,13 @@ class BwlLoopAndResourcesTest extends TestCase
     public function test_the_analyzer_reads_dotted_names_and_needs_as_on_fetch(): void
     {
         $a = new BwlAnalyzer;
-        $this->assertSame([], $a->check("server fetch record model=Invoice where=\"case_id={case}\" as=inv\nexpect text \"{inv.amount}\"", ['case'])->problems);
-        $this->assertFalse($a->check('server fetch record model=Invoice', ['case'])->ok(), 'fetch needs as=');
-        $this->assertFalse($a->check('server fetch record as=x')->ok(), 'record needs model=');
+        $this->assertSame([], $a->check("server fetch invoice case={case} as=inv\nexpect text \"{inv.amount}\"", ['case'])->problems);
+        $this->assertFalse($a->check('server fetch invoice case={case}', ['case'])->ok(), 'fetch needs as=');
+        // v0.38.0 (Portify plan walk-named-fetchers 07, owner 2026-12-06): a raw record line is never valid.
+        $raw = $a->check("server fetch record model=Invoice where=\"case_id={case}\" as=inv", ['case']);
+        $this->assertFalse($raw->ok());
+        $this->assertStringContainsString('craft a named fetcher', $raw->problems[0]->message);
+        $this->assertFalse($a->check('server make record model=CaseNote as=n')->ok());
         $this->assertFalse($a->check('server make case if_unset')->ok(), 'if_unset needs as=');
         $this->assertStringContainsString('{inv.amount} is read before', $a->check('expect text "{inv.amount}"')->problems[0]->message);
     }

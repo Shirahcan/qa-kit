@@ -35,7 +35,7 @@ final class BwlAnalyzer
                 $item = (string) $step->args['item'];
                 $list = (string) $step->args['list'];
                 if (! isset($known[$list])) {
-                    $problems[] = new BwlProblem($step->line, "{{$list}} is looped over before anything saved it. Fetch it first: server fetch record model=... pick=all as={$list}.");
+                    $problems[] = new BwlProblem($step->line, "{{$list}} is looped over before anything saved it. Fetch it first: server fetch <a named fetch that picks all> as={$list}.");
                 }
                 if (isset($known[$item])) {
                     $problems[] = new BwlProblem($step->line, "{{$item}} is already a saved name: give the loop's item its own name.");
@@ -81,16 +81,18 @@ final class BwlAnalyzer
                 } elseif ($op === 'make' || $op === 'fetch') {
                     $p = $step->args['params'];
                     if ($op === 'make' && empty($p['operation'])) {
-                        $problems[] = new BwlProblem($step->line, 'Name what to make: server make case ... as=case, server make record model=<Model> ... as=<name>.');
+                        $problems[] = new BwlProblem($step->line, 'Name what to make: server make case ... as=case, or the walk\'s own named make: server make <name> ... as=<name>.');
                     }
                     if ($op === 'fetch' && empty($p['resource'])) {
-                        $problems[] = new BwlProblem($step->line, 'Name what to fetch: server fetch record model=<Model> where="..." as=<name>.');
+                        $problems[] = new BwlProblem($step->line, 'Name what to fetch: server fetch case ... as=case, or the walk\'s own named fetch: server fetch <name> ... as=<name>.');
                     }
                     if (($op === 'fetch' || ! empty($p['if_unset'])) && empty($p['as'])) {
                         $problems[] = new BwlProblem($step->line, $op === 'fetch' ? 'Save what is fetched: add as=<name>.' : 'if_unset needs as=<name>: it makes only when {name} holds nothing yet.');
                     }
-                    if (($p['operation'] ?? $p['resource'] ?? '') === 'record' && empty($p['model'])) {
-                        $problems[] = new BwlProblem($step->line, "Say which record: server {$op} record model=<Model> ...");
+                    // Walks never carry raw queries (Portify plan walk-named-fetchers, owner 2026-12-06): the server crafts a
+                    // named fetcher that belongs to the walk, and the line names it.
+                    if (($p['operation'] ?? $p['resource'] ?? '') === 'record') {
+                        $problems[] = new BwlProblem($step->line, "server {$op} record is a raw query, which a walk never carries: craft a named fetcher for it and write server {$op} <its name>.");
                     }
                     if (! empty($p['as'])) {
                         $known[$p['as']] = true;
