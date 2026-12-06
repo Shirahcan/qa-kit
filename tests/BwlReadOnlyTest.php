@@ -54,6 +54,27 @@ BWL);
         $this->assertStringContainsString('the event name in quotes', $s->problems[0]->message);
     }
 
+    public function test_wait_for_a_delay_parses_with_its_reason(): void
+    {
+        $s = (new BwlParser)->parse(<<<'BWL'
+wait_for delay 90s because "the code expires after 60 seconds"
+wait_for delay 2m because "the lockout lasts a minute"
+BWL);
+
+        $this->assertSame([], $s->problems);
+        $this->assertSame(['delay_ms' => 90_000, 'because' => 'the code expires after 60 seconds'], $s->steps[0]->args);
+        $this->assertSame(['delay_ms' => 120_000, 'because' => 'the lockout lasts a minute'], $s->steps[1]->args);
+        $this->assertSame('tab', $s->steps[0]->engine());
+    }
+
+    public function test_a_delay_without_a_reason_or_out_of_range_is_refused(): void
+    {
+        $p = new BwlParser;
+        $this->assertStringContainsString('says why time must pass', $p->parse('wait_for delay 30s')->problems[0]->message);
+        $this->assertStringContainsString('1 second to 10 minutes', $p->parse('wait_for delay 11m because "x"')->problems[0]->message);
+        $this->assertStringContainsString('Missing how long', $p->parse('wait_for delay "30s" because "x"')->problems[0]->message);
+    }
+
     public function test_only_a_click_can_be_watched(): void
     {
         $s = (new BwlParser)->parse('watch type textbox "Name" = "x"');

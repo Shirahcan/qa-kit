@@ -9,6 +9,9 @@ namespace Shirahcan\QaKit\Bwl;
  */
 final class BwlParser
 {
+    /** The longest `wait_for delay` (v0.44.0): ten minutes. */
+    public const DELAY_MAX_MS = 600_000;
+
     public function parse(string $source): BwlScript
     {
         $steps = [];
@@ -252,10 +255,31 @@ final class BwlParser
      * owner 2026-12-06: sync on causes, never on timers): a live push the tab RECEIVES, for a page another person or a
      * queued job changes after the walk's own step has settled.
      *
+     * Or `wait_for delay <N>s|<N>m because "<why>"` (v0.44.0, owner 2026-12-06): time passing AS PART OF WHAT IS TESTED
+     * (a code that expires, a lockout window, a reminder due later), never to let a page load. The reason is required so
+     * the walk says which rule needs the time, and the wait is at most 10 minutes.
+     *
      * @return array<string, mixed>
      */
     private function waitFor(array &$t, string $form): array
     {
+        if (strtolower((string) ($t[0]['v'] ?? '')) === 'delay' && ! ($t[0]['q'] ?? false)) {
+            array_shift($t);
+            $tok = array_shift($t);
+            if ($tok === null || $tok['q'] || preg_match('/^(\d+)(s|m)$/i', (string) $tok['v'], $m) !== 1) {
+                throw new \InvalidArgumentException('Missing how long, e.g. 90s or 2m. The form is: '.$form);
+            }
+            $ms = (int) $m[1] * (strtolower($m[2]) === 'm' ? 60_000 : 1_000);
+            if ($ms < 1_000 || $ms > self::DELAY_MAX_MS) {
+                throw new \InvalidArgumentException('A delay is 1 second to 10 minutes. The form is: '.$form);
+            }
+            if (($t[0]['v'] ?? null) !== 'because' || ($t[0]['q'] ?? false)) {
+                throw new \InvalidArgumentException('A delay says why time must pass: because "<the rule that needs it>". Never to wait for a page: every step already waits for the page to settle. The form is: '.$form);
+            }
+            array_shift($t);
+
+            return ['delay_ms' => $ms, 'because' => $this->quoted($t, 'the reason', $form)];
+        }
         if (strtolower((string) ($t[0]['v'] ?? '')) !== 'event' || ($t[0]['q'] ?? false)) {
             return ['target' => $this->target($t, $form)];
         }
