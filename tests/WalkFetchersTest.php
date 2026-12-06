@@ -55,6 +55,27 @@ class WalkFetchersTest extends RegisterTestCase
         $this->fetcher($mine);
     }
 
+    /** v0.40.0: an owner that is not a script (a product's demo) holds its own, apart from every script's. */
+    public function test_an_owner_key_holds_its_own_fetchers_apart_from_scripts(): void
+    {
+        $script = $this->script('a');
+        $this->fetcher($script);
+        $own = fn (string $owner) => QaWalkFetcher::create(['owner_key' => $owner, 'name' => 'paid_payment', 'kind' => QaWalkFetcher::KIND_FETCH,
+            'purpose' => 'p', 'spec' => ['model' => 'Payment'], 'params' => []]);
+        $mine = $own('demo:1');
+        $own('demo:2');
+
+        $this->assertSame($mine->id, QaWalkFetcher::ownedBy('demo:1', 'paid_payment')?->id);
+        $this->assertNull(QaWalkFetcher::ownedBy('demo:3', 'paid_payment'));
+        $this->assertNull(QaWalkFetcher::ownedBy('', 'paid_payment'));
+        $this->assertCount(1, QaWalkFetcher::allOwnedBy('demo:2'));
+        $this->assertSame(1, QaWalkFetcher::forget('demo:2'));
+        $this->assertSame(2, QaWalkFetcher::query()->count(), 'the script\'s and demo:1\'s stay');
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        $own('demo:1');
+    }
+
     public function test_the_spec_never_serialises(): void
     {
         $fetcher = $this->fetcher($this->script('a'));
