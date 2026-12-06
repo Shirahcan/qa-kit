@@ -1,0 +1,16 @@
+{
+  "about": "How a walk fills {name} from what it saved: one set of cases run by BOTH engines (qa-kit Bwl::fill on the server, ai-ui walkFill in the tab), so the two never disagree. Portify's bwlFillConformance test runs ai-ui's walkFill over THIS file. Add a case here, never in one engine's own test only.",
+  "cases": [
+    { "why": "an unescaped name is filled", "value": "for {case}", "saved": { "case": "C-1" }, "filled": "for C-1" },
+    { "why": "an escaped brace is typed literally, never read as a name", "value": "Police Clearance - \\{country\\}", "saved": { "country": "WRONG" }, "filled": "Police Clearance - {country}" },
+    { "why": "a name nobody saved stays as written", "value": "{nothing}", "saved": {}, "filled": "{nothing}" },
+    { "why": "a dotted name is one whole key", "value": "{applicants.1.given_name} of {applicants.count}, {inv.amount}", "saved": { "applicants.1.given_name": "Ada", "applicants.count": "2", "inv.amount": "150.00" }, "filled": "Ada of 2, 150.00" },
+    { "why": "a dotted name not saved stays as written", "value": "{applicants.9.id}", "saved": { "applicants.count": "2" }, "filled": "{applicants.9.id}" },
+    { "why": "a name starts with a lowercase letter", "value": "{Case} {1case} {_x}", "saved": { "Case": "A", "1case": "B", "_x": "C" }, "filled": "{Case} {1case} {_x}" },
+    { "why": "the same name twice is filled twice", "value": "{a}-{a}", "saved": { "a": "x" }, "filled": "x-x" },
+    { "why": "a filled value is not filled again", "value": "{a}", "saved": { "a": "{b}", "b": "no" }, "filled": "{b}" },
+    { "why": "an escaped opening brace before a name keeps the name literal", "value": "\\{case}", "saved": { "case": "C-1" }, "filled": "{case}" },
+    { "why": "an empty saved value fills as empty", "value": "[{a}]", "saved": { "a": "" }, "filled": "[]" },
+    { "why": "text with no braces is unchanged", "value": "plain text", "saved": { "a": "x" }, "filled": "plain text" }
+  ]
+}
