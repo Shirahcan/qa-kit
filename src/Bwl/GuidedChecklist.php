@@ -9,8 +9,9 @@ namespace Shirahcan\QaKit\Bwl;
  *
  * A new item starts wherever the walk changes person (`as`) or page (`goto`). Each item holds the person's reference as
  * the walk wrote it (`{client}`, `{case}.consultant`, an email, `guest`), the page path (with its `{names}`), and its
- * lines in plain words: what to DO (with the value to type and the field it goes in, for Copy and Use), what to SEE,
- * and NOTES for what the automated walk does behind the scenes. Names are filled by the product when the card is shown,
+ * lines in plain words: what to DO (with the value to type and the field it goes in, for Copy and Use) and what to SEE,
+ * plus a NOTE only for a wait. What the automated walk does behind the scenes is left out. Names are filled by the
+ * product when the card is shown,
  * because the setup has not made them yet when the run starts.
  *
  * Steps are parsed walk steps ({@see BwlParser}): `{verb, args, raw}`.
@@ -111,16 +112,23 @@ class GuidedChecklist
                 ? self::note('Wait about '.max(1, (int) round(((int) $a['delay_ms']) / 1000)).' seconds ('.($a['because'] ?? '').')')
                 : ($target !== null ? self::see("\u{201C}{$name}\u{201D} appears", $target) : self::note('Wait for the page to update')),
             $verb === 'expect' => self::expect($a),
-            $verb === 'call' => self::note('The automated walk does this through the server ('.($a['method'] ?? '').' '.($a['path'] ?? '').'): do the same from the page.'),
-            $verb === 'server' => self::note('The automated walk has the server do this: '.trim(substr((string) ($step['raw'] ?? ''), 7)).'.'),
-            $verb === 'silently' => self::note('Someone else acts in the background here (the automated walk does it for them).'),
-            default => self::note((string) ($step['raw'] ?? $verb)),
+            // The automated walk calls the server here; the tester does the same thing from the page, named by its action.
+            $verb === 'call' => self::do(self::action((string) ($a['path'] ?? '')), null),
+            // What the automated walk does behind the scenes (server data, reads, someone else's background act, anything
+            // unknown) is nothing a tester does or sees (owner 2026-12-07: "notes about automated walks that don't seem
+            // helpful"; they also filled the card with ids and unfilled {names}).
+            default => null,
         };
     }
 
-    private static function expect(array $a): array
+    private static function expect(array $a): ?array
     {
         $what = (string) ($a['what'] ?? '');
+        // What the page sent and what the server stored are the automated walk's own evidence; the tester's version of
+        // them is the check's "What you should see" list, already on the card.
+        if (in_array($what, ['request', 'response', 'fetch'], true)) {
+            return null;
+        }
         $not = ! empty($a['negated']);
         $in = isset($a['within']) ? " in \u{201C}{$a['within']}\u{201D}" : '';
         $target = self::target($a['target'] ?? null);
@@ -137,8 +145,23 @@ class GuidedChecklist
             'link_to' => self::see(($not ? 'There is no link to ' : 'There is a link to ')."\u{201C}".($a['href'] ?? '')."\u{201D}{$in}", null),
             'console_errors' => self::see($not ? 'No errors in the browser console (F12, Console)' : 'The browser console shows an error', null),
             'says' => self::see(($not ? 'The content does NOT convey: ' : 'The content conveys: ')."\u{201C}".($a['claim'] ?? '')."\u{201D}", null),
-            default => self::note('The automated walk also checks: '.$what.($not ? ' (must not happen)' : '').'.'),
+            default => null,
         };
+    }
+
+    /**
+     * A server call as the page action a tester takes instead: its last plain path word, as words.
+     * "/api/v1/messaging/attachments/{att}/add-to-checklist" reads "Do “add to checklist” on this page".
+     */
+    private static function action(string $path): string
+    {
+        $words = array_values(array_filter(
+            explode('/', explode('?', $path)[0]),
+            fn (string $s) => $s !== '' && ! str_contains($s, '{') && ! preg_match('/^(api|v\d+)$/', $s) && ! preg_match('/^[0-9a-f-]{8,}$/i', $s),
+        ));
+        $last = $words === [] ? 'the same action' : str_replace(['-', '_'], ' ', (string) end($words));
+
+        return "Do \u{201C}{$last}\u{201D} on this page";
     }
 
     private static function press(?array $target): string

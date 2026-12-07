@@ -66,6 +66,37 @@ BWL;
         $this->assertSame(['button', 'Approve'], $lines[0]['target']);
     }
 
+    public function test_the_walks_own_evidence_and_data_reads_stay_off_the_checklist(): void
+    {
+        $script = (new BwlParser)->parse(<<<'BWL'
+as {me}
+goto /admin/finance
+click button "Approve"
+expect request POST /approve -> 200
+server fetch plan case={case} as=plan
+expect text "Approved"
+BWL);
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $lines = GuidedChecklist::build($script->toArray()['steps'], 2)['items'][0]['lines'];
+
+        $this->assertSame(['do', 'see'], array_column($lines, 'kind'));
+    }
+
+    public function test_a_server_call_reads_as_the_page_action_and_background_steps_say_nothing(): void
+    {
+        $script = (new BwlParser)->parse(<<<'BWL'
+as {me}
+goto /admin/finance
+call POST /api/v1/messaging/attachments/{att}/add-to-checklist checklist_item_id={item}
+server make create_test_person first_name="Gail" last_name="Guided" as=other
+BWL);
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $lines = GuidedChecklist::build($script->toArray()['steps'], 2)['items'][0]['lines'];
+
+        $this->assertCount(1, $lines);
+        $this->assertSame("Do \u{201C}add to checklist\u{201D} on this page", $lines[0]['text']);
+    }
+
     public function test_file_label_reads_as_words(): void
     {
         $this->assertSame('test bank statement', GuidedChecklist::fileLabel('test:bank-statement'));
