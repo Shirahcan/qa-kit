@@ -275,7 +275,7 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $what => $d) {
             $this->assertStringStartsWith("expect {$what}", $d['form']);
         }
-        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'call_event', 'reply'], array_keys(Bwl::serverOps()));
+        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'tab_zone', 'call_event', 'reply'], array_keys(Bwl::serverOps()));
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
     }
 
@@ -296,6 +296,11 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertFalse($ok('server call_event meeting={meeting} type=joined'), 'who joined');
         $this->assertFalse($ok('server call_event meeting={meeting} type=transcript'), 'what was said');
         $this->assertFalse($ok('server call_event meeting={meeting} type=waved'));
+
+        $this->assertTrue($ok('server tab_zone zone=Asia/Tokyo'));
+        $this->assertTrue($ok('server tab_zone zone=""'), 'the device\'s own back');
+        $this->assertFalse($ok('server tab_zone zone=Mars/Olympus'));
+        $this->assertFalse($ok('server tab_zone'));
     }
 
     public function test_a_reply_names_the_email_it_answers_and_says_or_attaches_something(): void

@@ -149,6 +149,12 @@ final class BwlAnalyzer
                     if (empty($p['calendar']) || ! in_array((string) ($p['lost'] ?? ''), ['true', 'false'], true)) {
                         $problems[] = new BwlProblem($step->line, 'Say which calendar and whether it lost access: server calendar_access calendar={cal} lost=true');
                     }
+                } elseif ($op === 'tab_zone') {
+                    // v0.49.0: an IANA zone, or "" for the device's own.
+                    $zone = (string) ($step->args['params']['zone'] ?? '');
+                    if (! array_key_exists('zone', $step->args['params']) || ($zone !== '' && ! in_array($zone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true) && ! str_contains($zone, '{'))) {
+                        $problems[] = new BwlProblem($step->line, 'Name the tab\'s time zone: server tab_zone zone=Asia/Tokyo (zone="" puts the device\'s back).');
+                    }
                 } elseif ($op === 'call_event') {
                     // v0.48.0: something happens in a TEST call, through the video service's real event handling.
                     $p = $step->args['params'];
