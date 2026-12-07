@@ -11,6 +11,13 @@
     { "why": "a filled value is not filled again", "value": "{a}", "saved": { "a": "{b}", "b": "no" }, "filled": "{b}" },
     { "why": "an escaped opening brace before a name keeps the name literal", "value": "\\{case}", "saved": { "case": "C-1" }, "filled": "{case}" },
     { "why": "an empty saved value fills as empty", "value": "[{a}]", "saved": { "a": "" }, "filled": "[]" },
-    { "why": "text with no braces is unchanged", "value": "plain text", "saved": { "a": "x" }, "filled": "plain text" }
+    { "why": "text with no braces is unchanged", "value": "plain text", "saved": { "a": "x" }, "filled": "plain text" },
+    { "why": "an expression works a sum out from saved names (v0.47.0)", "value": "Pay {= total - first }", "saved": { "total": "100.50", "first": "40.25" }, "filled": "Pay 60.25",
+      "exprs": {"total - first":{"type":"Program","body":[{"type":"Return","value":{"type":"Binary","op":"-","left":{"type":"Identifier","name":"total","line":1,"col":1},"right":{"type":"Identifier","name":"first","line":1,"col":9},"line":1,"col":1},"line":1,"col":1}]}} },
+    { "why": "a template inside an expression is worked out, not read as a {name} first", "value": "{= `by ${who}` }", "saved": { "who": "Ada" }, "filled": "by Ada",
+      "exprs": {"`by ${who}`":{"type":"Program","body":[{"type":"Return","value":{"type":"Template","quasis":["by ",""],"expressions":[{"type":"Identifier","name":"who","line":1,"col":7}],"line":1,"col":1},"line":1,"col":1}]}} },
+    { "why": "an expression and a plain name in one value", "value": "{case}: {= number.format(total, 2) }", "saved": { "case": "C-1", "total": "100.5" }, "filled": "C-1: 100.50",
+      "exprs": {"number.format(total, 2)":{"type":"Program","body":[{"type":"Return","value":{"type":"Call","callee":{"type":"Member","object":{"type":"Identifier","name":"number","line":1,"col":1},"name":"format","line":1,"col":1},"args":[{"type":"Identifier","name":"total","line":1,"col":15},{"type":"NumberLit","value":"2","line":1,"col":22}],"line":1,"col":1},"line":1,"col":1}]}} },
+    { "why": "an escaped {= is literal text, never worked out", "value": "\\{= 1 + 1 }", "saved": {}, "filled": "{= 1 + 1 }" }
   ]
 }

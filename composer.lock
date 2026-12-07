@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "95d86d009bf9c7184e1cecf1cbd91e57",
+    "content-hash": "d67aafa74b7ecf6d7a5b73299927629f",
     "packages": [
         {
             "name": "brick/math",
@@ -3101,6 +3101,47 @@
                 "source": "https://github.com/ramsey/uuid/tree/4.10.0"
             },
             "time": "2026-11-14T23:23:20+00:00"
+        },
+        {
+            "name": "shirahcan/pml",
+            "version": "v0.59.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Shirahcan/pml-kit.git",
+                "reference": "1a95fc366c6c823bd9e45664d8875be7e779d2ba"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/Shirahcan/pml-kit/zipball/1a95fc366c6c823bd9e45664d8875be7e779d2ba",
+                "reference": "1a95fc366c6c823bd9e45664d8875be7e779d2ba",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Shirahcan\\Pml\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Shirahcan\\Pml\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "PML and PSL, the server side of the page language shared by every Shirahcan product (parse, serialise, schema, PSL analysis, rich text, element definitions).",
+            "support": {
+                "source": "https://github.com/Shirahcan/pml-kit/tree/v0.59.0",
+                "issues": "https://github.com/Shirahcan/pml-kit/issues"
+            },
+            "time": "2026-12-07T15:40:52+00:00"
         },
         {
             "name": "symfony/clock",

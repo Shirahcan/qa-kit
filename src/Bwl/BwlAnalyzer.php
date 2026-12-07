@@ -22,6 +22,9 @@ final class BwlAnalyzer
         /** @var list<array{item: string, line: int}> $loops open loops, innermost last (v0.35.0) */
         $loops = [];
         foreach ($script->steps as $step) {
+            foreach ($this->loopItemsInExpressions($step->args, $loops) as $item) {
+                $problems[] = new BwlProblem($step->line, "An expression cannot read the loop's item {$item}: save what you need from it first (save x = \"{{$item}.amount}\") and read x.");
+            }
             foreach ($this->reads($step->args) as $read) {
                 $name = Bwl::head($read);
                 if (! isset($known[$name])) {
@@ -234,13 +237,62 @@ final class BwlAnalyzer
      */
     private function reads(array $args): array
     {
+        unset($args['exprs']); // the compiled programs (v0.47.0) are not the walk's words
         $names = [];
         array_walk_recursive($args, function ($v) use (&$names) {
-            if (is_string($v) && preg_match_all(Bwl::READ, $v, $m)) {
+            if (! is_string($v)) {
+                return;
+            }
+            // An expression reads saved names without braces; its own `${...}` is not a {name} read.
+            $names = [...$names, ...$this->expressionReads($v)];
+            foreach (Bwl::expressions($v) as [$whole]) {
+                $v = str_replace($whole, '', $v);
+            }
+            if (preg_match_all(Bwl::READ, $v, $m)) {
                 array_push($names, ...$m[1]);
             }
         });
 
         return array_values(array_unique($names));
+    }
+
+    /**
+     * The saved names every `{= expr }` in a value reads (v0.47.0). One that does not compile was already refused by
+     * the parser, so it reads nothing here.
+     *
+     * @return list<string>
+     */
+    private function expressionReads(string $value): array
+    {
+        $names = [];
+        foreach (Bwl::expressions($value) as [, $inner]) {
+            try {
+                array_push($names, ...\Shirahcan\Pml\Psl\Expression::names(\Shirahcan\Pml\Psl\Expression::compile($inner)));
+            } catch (\Shirahcan\Pml\Psl\PslException) {
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * The loop items an expression in this step reads: a loop's item is written into its lines as text, so an
+     * expression cannot read it by name (v0.47.0).
+     *
+     * @param  array<string, mixed>  $args
+     * @param  list<array{item: string, line: int}>  $loops
+     * @return list<string>
+     */
+    private function loopItemsInExpressions(array $args, array $loops): array
+    {
+        unset($args['exprs']);
+        $read = [];
+        array_walk_recursive($args, function ($v) use (&$read) {
+            if (is_string($v)) {
+                $read = [...$read, ...$this->expressionReads($v)];
+            }
+        });
+
+        return array_values(array_intersect(array_column($loops, 'item'), $read));
     }
 }

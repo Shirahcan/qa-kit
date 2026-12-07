@@ -34,6 +34,12 @@ final class BwlParser
 
     private function step(int $line, string $text): BwlStep
     {
+        // v0.47.0: `expect [not] value {= expr }` takes the rest of the line as written (words would split it).
+        if (preg_match('/^expect\s+(not\s+)?value(?:\s+(.*))?$/is', $text, $m) === 1) {
+            $args = ['what' => 'value'] + (($m[1] ?? '') !== '' ? ['negated' => true] : []) + ['expression' => $this->valueExpression((string) ($m[2] ?? ''))];
+
+            return new BwlStep($line, 'expect', self::compiled($args), $text);
+        }
         $t = $this->tokens($text);
         $verb = strtolower((string) array_shift($t)['v']);
         $verbs = Bwl::verbs();
@@ -72,7 +78,51 @@ final class BwlParser
             throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
         }
 
-        return new BwlStep($line, $verb, $args, $text);
+        return new BwlStep($line, $verb, self::compiled($args), $text);
+    }
+
+    /** `{= expr }`, exactly one and nothing else, after `expect [not] value`. */
+    private function valueExpression(string $rest): string
+    {
+        $form = (string) Bwl::expectations()['value']['form'];
+        $rest = trim($rest);
+        $found = Bwl::expressions($rest);
+        if (count($found) !== 1 || $found[0][0] !== $rest || $found[0][1] === '') {
+            throw new \InvalidArgumentException("Write the check as one expression in {= }: {$form}");
+        }
+
+        return $rest;
+    }
+
+    /**
+     * Every `{= expr }` a step's values hold, compiled ONCE here into `exprs` (inner text => program), so the browser,
+     * which cannot parse PSL, can work it out (v0.47.0). A value that does not compile, or would change something, is
+     * refused at parse time, naming the expression.
+     *
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private static function compiled(array $args): array
+    {
+        $exprs = [];
+        $problem = null;
+        array_walk_recursive($args, function ($v) use (&$exprs, &$problem) {
+            if (! is_string($v) || ! str_contains($v, '{=')) {
+                return;
+            }
+            foreach (Bwl::expressions($v) as [$whole, $inner]) {
+                try {
+                    $exprs[$inner] = \Shirahcan\Pml\Psl\Expression::compile($inner);
+                } catch (\Shirahcan\Pml\Psl\PslException $e) {
+                    $problem ??= "{$whole} is not an expression I can work out: {$e->getMessage()}";
+                }
+            }
+        });
+        if ($problem !== null) {
+            throw new \InvalidArgumentException($problem);
+        }
+
+        return $exprs === [] ? $args : $args + ['exprs' => $exprs];
     }
 
     /** `silently as <person>`: the person a silent part acts as. */
