@@ -156,6 +156,25 @@ class QaWalk extends Model
     }
 
     /**
+     * The values a step's {name} can be filled from, as strings. Only plain values: the walk also keeps structured
+     * bookkeeping in `saved` (a guided run's guide is an array), which is never a value to fill (2026-12-07: casting
+     * every entry to a string turned that guide into "Array to string conversion" and failed every guided setup).
+     *
+     * @return array<string, string>
+     */
+    public function fillValues(): array
+    {
+        $out = [];
+        foreach ((array) $this->saved as $k => $v) {
+            if (is_scalar($v) || $v === null) {
+                $out[(string) $k] = (string) $v;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * What the step at $idx did. Only the step at the cursor can be recorded (a stale tab cannot overwrite a later
      * one); recording it moves the cursor on. A failed step ends the walk; the last step finishes it.
      *
