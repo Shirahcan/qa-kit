@@ -275,8 +275,27 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $what => $d) {
             $this->assertStringStartsWith("expect {$what}", $d['form']);
         }
-        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'reply'], array_keys(Bwl::serverOps()));
+        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'call_event', 'reply'], array_keys(Bwl::serverOps()));
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
+    }
+
+    public function test_test_calendars_and_test_calls_say_what_they_need(): void
+    {
+        $analyzer = new BwlAnalyzer;
+        $ok = fn (string $line) => $analyzer->check($line, ['consultant', 'meeting', 'client', 'cal'], 'api')->ok();
+        $this->assertTrue($ok("server test_calendar person={consultant} provider=google zone=Europe/London as=cal\nserver busy calendar={cal} blocks=\"Mon 09:00-11:00 | 2026-12-09 23:00-01:00 America/Vancouver\""));
+        $this->assertTrue($ok('server busy calendar={cal} blocks=""'), 'an empty list clears them');
+        $this->assertTrue($ok('server calendar_access calendar={cal} lost=true'));
+        $this->assertTrue($ok('server call_event meeting={meeting} type=joined person={client}'));
+        $this->assertTrue($ok('server call_event meeting={meeting} type=transcript lines="Host: Hello | Guest: Hi"'));
+        $this->assertTrue($ok('server call_event meeting={meeting} type=ended'));
+
+        $this->assertFalse($ok('server test_calendar person={consultant} provider=yahoo as=cal'));
+        $this->assertFalse($ok('server busy calendar={cal} blocks="Someday 09:00-11:00"'));
+        $this->assertFalse($ok('server calendar_access calendar={cal}'));
+        $this->assertFalse($ok('server call_event meeting={meeting} type=joined'), 'who joined');
+        $this->assertFalse($ok('server call_event meeting={meeting} type=transcript'), 'what was said');
+        $this->assertFalse($ok('server call_event meeting={meeting} type=waved'));
     }
 
     public function test_a_reply_names_the_email_it_answers_and_says_or_attaches_something(): void

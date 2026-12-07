@@ -124,6 +124,42 @@ final class BwlAnalyzer
                     if (empty($step->args['params']['to'])) {
                         $problems[] = new BwlProblem($step->line, 'Say which address the email went to: server simulate event=email_rejected to={client.email} ...');
                     }
+                } elseif ($op === 'test_calendar') {
+                    // v0.48.0: a TEST calendar connected for a test consultant through the real connect flow.
+                    $p = $step->args['params'];
+                    if (empty($p['person']) || ! in_array($p['provider'] ?? '', ['google', 'microsoft', 'zoom'], true) || empty($p['as'])) {
+                        $problems[] = new BwlProblem($step->line, 'Say whose calendar, which provider, and where to save it: server test_calendar person={consultant} provider=google zone=Europe/London as=cal');
+                    } else {
+                        $known[$p['as']] = true;
+                    }
+                } elseif ($op === 'busy') {
+                    // v0.48.0: blocks="" clears; each block is "<day> HH:MM-HH:MM [Zone]", separated by |.
+                    $p = $step->args['params'];
+                    if (empty($p['calendar']) || ! array_key_exists('blocks', $p)) {
+                        $problems[] = new BwlProblem($step->line, 'Say which calendar and its busy times: server busy calendar={cal} blocks="Mon 09:00-11:00 | Tue 14:00-15:30 America/Vancouver" (blocks="" clears them).');
+                    } else {
+                        foreach (array_filter(array_map('trim', explode('|', (string) $p['blocks'])), fn ($b) => $b !== '') as $block) {
+                            if (preg_match('#^(Mon|Tue|Wed|Thu|Fri|Sat|Sun|\d{4}-\d{2}-\d{2})\s+\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}(\s+[A-Za-z_]+(/[A-Za-z0-9_+\-]+)*)?$#', $block) !== 1) {
+                                $problems[] = new BwlProblem($step->line, "\"{$block}\" is not a busy time: write a day (Mon..Sun or YYYY-MM-DD), a start and an end, and optionally a zone: \"Tue 14:00-15:30 America/Vancouver\".");
+                            }
+                        }
+                    }
+                } elseif ($op === 'calendar_access') {
+                    $p = $step->args['params'];
+                    if (empty($p['calendar']) || ! in_array((string) ($p['lost'] ?? ''), ['true', 'false'], true)) {
+                        $problems[] = new BwlProblem($step->line, 'Say which calendar and whether it lost access: server calendar_access calendar={cal} lost=true');
+                    }
+                } elseif ($op === 'call_event') {
+                    // v0.48.0: something happens in a TEST call, through the video service's real event handling.
+                    $p = $step->args['params'];
+                    $type = (string) ($p['type'] ?? '');
+                    if (empty($p['meeting']) || ! in_array($type, ['joined', 'left', 'ended', 'transcript', 'transcript_failed'], true)) {
+                        $problems[] = new BwlProblem($step->line, 'Say which call and what happens: server call_event meeting={meeting} type=joined|left|ended|transcript|transcript_failed');
+                    } elseif (in_array($type, ['joined', 'left'], true) && empty($p['person'])) {
+                        $problems[] = new BwlProblem($step->line, "Say who {$type}: server call_event meeting={meeting} type={$type} person={client}");
+                    } elseif ($type === 'transcript' && empty($p['script']) && empty($p['lines'])) {
+                        $problems[] = new BwlProblem($step->line, 'Say what was said: script=consultation (short-call, document-review) or lines="Host: Hello | Guest: Hi"');
+                    }
                 } elseif ($op === 'reply') {
                     // v0.42.0: a test person replies to an email they were sent; the email is found by its address and template.
                     $p = $step->args['params'];
