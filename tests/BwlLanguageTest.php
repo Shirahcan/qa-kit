@@ -275,7 +275,7 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $what => $d) {
             $this->assertStringStartsWith("expect {$what}", $d['form']);
         }
-        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'tab_zone', 'call_event', 'reply'], array_keys(Bwl::serverOps()));
+        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'availability', 'tab_zone', 'call_event', 'reply'], array_keys(Bwl::serverOps()));
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
     }
 
@@ -301,6 +301,14 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertTrue($ok('server tab_zone zone=""'), 'the device\'s own back');
         $this->assertFalse($ok('server tab_zone zone=Mars/Olympus'));
         $this->assertFalse($ok('server tab_zone'));
+
+        $this->assertTrue($ok('server availability person={consultant} hours="Mon-Fri 09:00-17:00 | Sat 10:00-12:00" zone=America/Toronto'));
+        $this->assertTrue($ok('server availability person={consultant} hours="Tue,Thu 18:00-20:00"'));
+        $this->assertTrue($ok('server availability person={consultant} hours=""'), 'closes every day');
+        $this->assertFalse($ok('server availability person={consultant}'), 'what the hours are');
+        $this->assertFalse($ok('server availability hours="Mon 09:00-17:00"'), 'whose hours');
+        $this->assertFalse($ok('server availability person={consultant} hours="weekdays 9 to 5"'));
+        $this->assertFalse($ok('server availability person={consultant} hours="Mon 09:00-17:00" zone=Mars/Olympus'));
     }
 
     public function test_a_reply_names_the_email_it_answers_and_says_or_attaches_something(): void

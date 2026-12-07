@@ -144,6 +144,22 @@ final class BwlAnalyzer
                             }
                         }
                     }
+                } elseif ($op === 'availability') {
+                    // v0.50.0: a TEST consultant's weekly hours in a zone; hours="" closes every day.
+                    $p = $step->args['params'];
+                    if (empty($p['person']) || ! array_key_exists('hours', $p)) {
+                        $problems[] = new BwlProblem($step->line, 'Say whose hours and what they are: server availability person={consultant} hours="Mon-Fri 09:00-17:00 | Sat 10:00-12:00" zone=America/Toronto (hours="" closes every day).');
+                    } else {
+                        foreach (array_filter(array_map('trim', explode('|', (string) $p['hours'])), fn ($h) => $h !== '') as $row) {
+                            if (preg_match('#^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(-(Mon|Tue|Wed|Thu|Fri|Sat|Sun))?(,(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(-(Mon|Tue|Wed|Thu|Fri|Sat|Sun))?)*\s+\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$#', $row) !== 1) {
+                                $problems[] = new BwlProblem($step->line, "\"{$row}\" is not working hours: write days and a time, like \"Mon-Fri 09:00-17:00\" or \"Tue,Thu 18:00-20:00\".");
+                            }
+                        }
+                    }
+                    $zone = (string) ($p['zone'] ?? '');
+                    if ($zone !== '' && ! in_array($zone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true) && ! str_contains($zone, '{')) {
+                        $problems[] = new BwlProblem($step->line, "\"{$zone}\" is not a time zone: write one like America/Toronto.");
+                    }
                 } elseif ($op === 'calendar_access') {
                     $p = $step->args['params'];
                     if (empty($p['calendar']) || ! in_array((string) ($p['lost'] ?? ''), ['true', 'false'], true)) {
