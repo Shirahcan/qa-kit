@@ -50,9 +50,15 @@ final class BwlParser
         $args = match ($verb) {
             'as' => ['person' => $this->word($t, 'the person (an email or a saved {name})', $form)],
             'goto' => ['path' => $this->path($this->word($t, 'the page path', $form), $form)],
-            'click', 'check', 'uncheck', 'sign' => ['target' => $this->target($t, $form)],
+            // v0.51.0: `click twice` is the impatient person (two quick clicks); `type ... slowly` the key-by-key typist.
+            'click' => $this->bare($t, 'twice') + ['target' => $this->target($t, $form)],
+            'check', 'uncheck', 'sign' => ['target' => $this->target($t, $form)],
             'wait_for' => $this->waitFor($t, $form),
-            'type', 'choose' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
+            'type' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)] + $this->bare($t, 'slowly'),
+            'choose' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)],
+            'back' => [],
+            'chaos' => $this->chaos($t, $form),
+            'network' => $this->network($t, $form),
             'upload' => ['target' => $this->target($t, $form), 'document' => $this->document($this->after($t, '=', 'the test document', $form), $form)],
             'drag' => ['target' => $this->target($t, $form), 'to' => $this->targetAfter($t, 'to', $form)],
             'press' => ['key' => $this->word($t, 'the key', $form)],
@@ -125,6 +131,57 @@ final class BwlParser
         return $exprs === [] ? $args : $args + ['exprs' => $exprs];
     }
 
+    /**
+     * An optional bare word (v0.51.0): `click twice ...` before the target, `type ... slowly` after the value.
+     *
+     * @return array<string, true>
+     */
+    private function bare(array &$t, string $word): array
+    {
+        if (($t[0]['v'] ?? null) !== $word || ($t[0]['q'] ?? false)) {
+            return [];
+        }
+        array_shift($t);
+
+        return [$word => true];
+    }
+
+    /** The longest the network may be held per request (v0.51.0): thirty seconds. */
+    public const NETWORK_SLOW_MAX_MS = 30_000;
+
+    /** `chaos [n=<1..10>]` (v0.51.0): harmless fidgets, three when not said. */
+    private function chaos(array &$t, string $form): array
+    {
+        if ($t === []) {
+            return ['n' => 3];
+        }
+        $tok = array_shift($t);
+        if ($tok['q'] || preg_match('/^n=(\d+)$/', (string) $tok['v'], $m) !== 1 || (int) $m[1] < 1 || (int) $m[1] > 10) {
+            throw new \InvalidArgumentException('Say how many fidgets, 1 to 10: '.$form);
+        }
+
+        return ['n' => (int) $m[1]];
+    }
+
+    /** `network slow <N>s | offline | normal` (v0.51.0): this tab's connection, for the walk only. */
+    private function network(array &$t, string $form): array
+    {
+        $mode = strtolower($this->word($t, 'how the network behaves (slow, offline or normal)', $form));
+        if ($mode === 'offline' || $mode === 'normal') {
+            return ['mode' => $mode];
+        }
+        if ($mode !== 'slow') {
+            throw new \InvalidArgumentException("\"{$mode}\" is not a network. The form is: {$form}");
+        }
+        $tok = array_shift($t);
+        if ($tok === null || $tok['q'] || preg_match('/^(\d+)s$/i', (string) $tok['v'], $m) !== 1
+            || (int) $m[1] < 1 || (int) $m[1] * 1000 > self::NETWORK_SLOW_MAX_MS) {
+            throw new \InvalidArgumentException('Say how slow, 1 to 30 seconds per request, e.g. network slow 3s. The form is: '.$form);
+        }
+
+        return ['mode' => 'slow', 'ms' => (int) $m[1] * 1000];
+    }
+
     /** `silently as <person>`: the person a silent part acts as. */
     private function silently(array &$t, string $form): string
     {
@@ -163,6 +220,9 @@ final class BwlParser
             throw new \InvalidArgumentException('Say which list, after in: '.$form);
         }
         array_shift($t);
+        if (str_starts_with((string) ($t[0]['v'] ?? ''), '[') && ! ($t[0]['q'] ?? false)) {
+            return ['item' => $item, 'values' => $this->writtenList($t, $form), 'min' => 0];
+        }
         $list = $this->word($t, 'the saved list, as {list}', $form);
         if (preg_match('/^\{([a-z][a-z0-9_]*)\}$/', $list, $m) !== 1) {
             throw new \InvalidArgumentException("\"{$list}\" is not a saved list: write it as {name}. The form is: {$form}");
@@ -180,6 +240,36 @@ final class BwlParser
         }
 
         return ['item' => $item, 'list' => $m[1], 'min' => $min];
+    }
+
+    /** A written list holds at most this many values (v0.51.0). */
+    public const WRITTEN_LIST_MAX = 20;
+
+    /**
+     * `[a, b, c]` (v0.51.0): the rest of the line, words separated by commas, each kept as written.
+     *
+     * @return list<string>
+     */
+    private function writtenList(array &$t, string $form): array
+    {
+        $text = implode(' ', array_column(array_splice($t, 0), 'v'));
+        if (preg_match('/^\[(.*)\]$/s', trim($text), $m) !== 1) {
+            throw new \InvalidArgumentException('Close the written list with ]: for each role in [client, consultant]. The form is: '.$form);
+        }
+        $values = array_map('trim', explode(',', $m[1]));
+        if (in_array('', $values, true)) {
+            throw new \InvalidArgumentException('A written list has an empty value: write words separated by commas, [client, consultant]. The form is: '.$form);
+        }
+        foreach ($values as $v) {
+            if (preg_match('/[\s\[\]"]/', $v) === 1) {
+                throw new \InvalidArgumentException("\"{$v}\" is not one word: a written list holds single words (client, CA, 2026-12-24). The form is: {$form}");
+            }
+        }
+        if (count($values) > self::WRITTEN_LIST_MAX) {
+            throw new \InvalidArgumentException('A written list holds at most '.self::WRITTEN_LIST_MAX.' values; save a list with a named fetch for more.');
+        }
+
+        return $values;
     }
 
     /** `show email to=<person> template=<slug>`: the email this walk sent, shown in a demo (checked in a test run). */
@@ -357,11 +447,17 @@ final class BwlParser
      * `save <name> = <value>`. A raw `record:` query is refused (v0.41.0, plan walk-raw-queries-out 07): the walk's own
      * named fetch saves a record instead.
      *
-     * @return array{name: string, value: string}
+     * @return array{name: string, value?: string, amount?: string, within?: string, within_target?: array{0: string, 1: string}}
      */
     private function save(array &$t, string $form): array
     {
         $name = $this->name($this->word($t, 'the name', $form), $form);
+        // v0.51.0: `save total = amount "Total due" [in ...]` saves the money figure the page shows beside that label.
+        if (($t[0]['v'] ?? null) === '=' && ($t[1]['v'] ?? null) === 'amount' && ! ($t[1]['q'] ?? true) && ($t[2]['q'] ?? false)) {
+            array_splice($t, 0, 2);
+
+            return ['name' => $name, 'amount' => $this->quoted($t, 'the label the amount is beside', $form)] + $this->within($t, $form);
+        }
         $value = $this->rest($this->after($t, '=', 'the value', $form), $t);
         if (str_starts_with(ltrim($value), 'record:')) {
             throw new \InvalidArgumentException("save {$name} = \"record:...\" is a raw query, which a walk never carries: craft a named fetcher for it and write server fetch <its name> [<param>={value} ...] as={$name}.");
@@ -509,8 +605,24 @@ final class BwlParser
             throw new \InvalidArgumentException("\"{$what}\" is not something to expect. Use one of: ".implode(', ', array_keys($kinds)).'.');
         }
         $form = (string) $kinds[$what]['form'];
+        if ($negated && $what === 'contained') {
+            throw new \InvalidArgumentException('expect not contained would ask for mail to reach a real person, which a walk never does: write expect contained.');
+        }
 
         return ['what' => $what] + ($negated ? ['negated' => true] : []) + match ($what) {
+            // v0.51.0 (plan bwl-expansion-2026-12-08): money, reach, containment, accessibility and the playful checks.
+            'money' => ['label' => $this->quoted($t, 'the label the amount is beside', $form), 'value' => $this->after($t, '=', 'the amount', $form)]
+                + $this->within($t, $form),
+            'paid' => ['params' => $this->params($t, $form)],
+            'contained', 'page_healthy', 'stable' => [],
+            'reachable' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
+            'focus' => ['target' => $this->target($t, $form)],
+            'a11y', 'first_person' => $this->within($t, $form),
+            'count' => $this->count($t, $form),
+            'order' => ['first' => $this->quoted($t, 'the words that come first', $form), 'second' => $this->quotedAfter($t, 'before', 'the words that come second', $form)]
+                + $this->within($t, $form),
+            'knowledge' => ['slug' => $this->word($t, 'the help entry\'s slug', $form), 'params' => $this->params($t, $form)],
+            'quick' => ['seconds' => $this->seconds($t, $form)],
             'toast' => ['words' => $this->quoted($t, 'the words', $form)],
             // `in "<words>"` narrows the look to one banner, card or section (2026-12-01: "this client is no longer in
             // the waiting banner" was written as "the banner is gone", which is false while anyone else waits).
@@ -610,7 +722,57 @@ final class BwlParser
         if (! preg_match('/^[1-5]\d\d$/', $status)) {
             throw new \InvalidArgumentException("\"{$status}\" is not a status such as 200 or 422. The form is: {$form}");
         }
+        $out = ['method' => $method, 'path' => $path, 'status' => (int) $status];
+        // v0.51.0: times=N, exactly how many such requests went since the step before (one after a double press).
+        if ($t !== [] && ! $t[0]['q'] && str_starts_with($t[0]['v'], 'times=')) {
+            $n = substr(array_shift($t)['v'], 6);
+            if (preg_match('/^(0|[1-9]\d?)$/', $n) !== 1) {
+                throw new \InvalidArgumentException("\"times={$n}\" is not a count such as times=1. The form is: {$form}");
+            }
+            $out['times'] = (int) $n;
+        }
 
-        return ['method' => $method, 'path' => $path, 'status' => (int) $status];
+        return $out;
+    }
+
+    /**
+     * `count <role> ["<words in its name>"] = <N> [in ...]` (v0.51.0). N is a number or a saved {name}.
+     *
+     * @return array<string, mixed>
+     */
+    private function count(array &$t, string $form): array
+    {
+        $role = strtolower($this->word($t, 'what to count (a role such as row, button, link)', $form));
+        if (! in_array($role, Bwl::roles(), true)) {
+            throw new \InvalidArgumentException("\"{$role}\" is not something a page shows. Use one of: ".implode(', ', Bwl::roles()).'.');
+        }
+        $name = ($t[0]['q'] ?? false) ? array_shift($t)['v'] : null;
+        $n = $this->after($t, '=', 'how many', $form);
+        if (preg_match('/^(\d{1,4}|\{[a-z][a-z0-9_.]*\})$/', $n) !== 1) {
+            throw new \InvalidArgumentException("\"{$n}\" is not a count: write a number or a saved {name}. The form is: {$form}");
+        }
+
+        return ['role' => $role] + ($name !== null ? ['name' => $name] : []) + ['count' => $n] + $this->within($t, $form);
+    }
+
+    private function quotedAfter(array &$t, string $keyword, string $what, string $form): string
+    {
+        if (($t[0]['v'] ?? null) !== $keyword || ($t[0]['q'] ?? true)) {
+            throw new \InvalidArgumentException("Missing \"{$keyword}\". The form is: {$form}");
+        }
+        array_shift($t);
+
+        return $this->quoted($t, $what, $form);
+    }
+
+    /** `<N>s`, 1 to 60 (v0.51.0, expect quick). */
+    private function seconds(array &$t, string $form): int
+    {
+        $tok = array_shift($t);
+        if ($tok === null || $tok['q'] || preg_match('/^(\d+)s$/i', (string) $tok['v'], $m) !== 1 || (int) $m[1] < 1 || (int) $m[1] > 60) {
+            throw new \InvalidArgumentException('Say how quick, 1 to 60 seconds, e.g. expect quick 2s. The form is: '.$form);
+        }
+
+        return (int) $m[1];
     }
 }

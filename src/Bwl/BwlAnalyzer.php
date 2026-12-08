@@ -36,8 +36,9 @@ final class BwlAnalyzer
             // A loop (v0.35.0): opened by for each, closed by end each, at most two deep; its item is known inside only.
             if ($step->verb === 'for') {
                 $item = (string) $step->args['item'];
-                $list = (string) $step->args['list'];
-                if (! isset($known[$list])) {
+                $list = (string) ($step->args['list'] ?? '');
+                // A written list (v0.51.0) needs nothing saved.
+                if (! isset($step->args['values']) && ! isset($known[$list])) {
                     $problems[] = new BwlProblem($step->line, "{{$list}} is looped over before anything saved it. Fetch it first: server fetch <a named fetch that picks all> as={$list}.");
                 }
                 if (isset($known[$item])) {
@@ -115,9 +116,19 @@ final class BwlAnalyzer
                 } elseif ($op === 'clock') {
                     // v0.12.0 (owner 2026-12-03): the walk's own clock moves on; time never goes back, at most 60 days.
                     $p = $step->args['params'];
-                    if (preg_match('/^([1-9]\d*)([hdw])$/', (string) ($p['by'] ?? ''), $m) !== 1
+                    if (isset($p['to'])) {
+                        // v0.51.0: forward to a moment; the server refuses one in the past or past 60 days, on the walk's clock.
+                        $zone = (string) ($p['zone'] ?? '');
+                        if (isset($p['by'])) {
+                            $problems[] = new BwlProblem($step->line, 'Move the clock by= OR to=, never both.');
+                        } elseif (preg_match('/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/', (string) $p['to']) !== 1 && ! str_contains((string) $p['to'], '{')) {
+                            $problems[] = new BwlProblem($step->line, "\"{$p['to']}\" is not a moment: write to=2026-12-24 or to=2026-12-24T09:00 (zone=America/Toronto optional).");
+                        } elseif ($zone !== '' && ! in_array($zone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true) && ! str_contains($zone, '{')) {
+                            $problems[] = new BwlProblem($step->line, "\"{$zone}\" is not a time zone: write one like America/Toronto.");
+                        }
+                    } elseif (preg_match('/^([1-9]\d*)([hdw])$/', (string) ($p['by'] ?? ''), $m) !== 1
                         || (int) $m[1] * ['h' => 1, 'd' => 24, 'w' => 168][$m[2]] > 60 * 24) {
-                        $problems[] = new BwlProblem($step->line, 'Say how far to move the clock, forward and at most 60 days: by=36h, by=3d or by=2w');
+                        $problems[] = new BwlProblem($step->line, 'Say how far to move the clock, forward and at most 60 days: by=36h, by=3d or by=2w (or to a moment: to=2026-12-24)');
                     }
                 } elseif ($op === 'simulate' && str_starts_with((string) ($step->args['params']['event'] ?? ''), 'email_')) {
                     // v0.26.0: something happening to an email is about the address it went to, not a case.
@@ -215,6 +226,9 @@ final class BwlAnalyzer
                 $problems[] = new BwlProblem($step->line, "\"{$step->verb}\" cannot run in a silent part (line {$silent}): only "
                     .implode(', ', Bwl::SILENT_VERBS).' and expect '.implode(' / ', Bwl::SILENT_EXPECTS).' (expect not ... for any of them). End it first (end silently).');
             }
+            if ($step->verb === 'expect') {
+                $this->expectProblems($step, $problems);
+            }
             if ($step->verb === 'show' && (empty($step->args['params']['to']) || empty($step->args['params']['template']))) {
                 $problems[] = new BwlProblem($step->line, 'Say whose email and which: show email to={client} template=<slug>.');
             }
@@ -277,6 +291,53 @@ final class BwlAnalyzer
         return $problems;
     }
 
+    /** The audiences a help entry is written for (v0.51.0, expect knowledge for=). */
+    public const AUDIENCES = ['client', 'consultant', 'employer', 'admin', 'guest'];
+
+    /**
+     * What the v0.51.0 checks need beyond their form: a payment's figures, a help entry's audience, a money amount.
+     *
+     * @param  list<BwlProblem>  $problems
+     */
+    private function expectProblems(BwlStep $step, array &$problems): void
+    {
+        $a = $step->args;
+        $money = '/^-?[A-Z]{0,3}\$?\s?-?\d{1,3}(,?\d{3})*(\.\d{1,2})?(\s?[A-Z]{3})?$/';
+        switch ($a['what'] ?? '') {
+            case 'paid':
+                $p = (array) ($a['params'] ?? []);
+                if (empty($p['case'])) {
+                    $problems[] = new BwlProblem($step->line, 'Say whose payment: expect paid case={case} amount=625.00 ...');
+                }
+                $figures = array_intersect_key($p, array_flip(['amount', 'professional', 'government', 'discount']));
+                if ($figures === []) {
+                    $problems[] = new BwlProblem($step->line, 'Say at least one figure: amount=, professional=, government= or discount=.');
+                }
+                foreach ($figures as $k => $v) {
+                    if (preg_match('/^\d+(\.\d{1,2})?$/', (string) $v) !== 1 && ! str_contains((string) $v, '{')) {
+                        $problems[] = new BwlProblem($step->line, "{$k}=\"{$v}\" is not an amount: write a plain decimal, {$k}=625.00.");
+                    }
+                }
+                $unknown = array_diff(array_keys($p), ['case', 'amount', 'professional', 'government', 'discount', 'currency']);
+                if ($unknown !== []) {
+                    $problems[] = new BwlProblem($step->line, '"'.implode('", "', $unknown).'" is not part of expect paid: case, amount, professional, government, discount, currency.');
+                }
+                break;
+            case 'knowledge':
+                $for = (string) ($a['params']['for'] ?? '');
+                if ($for !== '' && ! in_array($for, self::AUDIENCES, true)) {
+                    $problems[] = new BwlProblem($step->line, "\"{$for}\" is not an audience: for=".implode('|', self::AUDIENCES).'.');
+                }
+                break;
+            case 'money':
+                $v = (string) ($a['value'] ?? '');
+                if (preg_match($money, $v) !== 1 && ! str_contains($v, '{')) {
+                    $problems[] = new BwlProblem($step->line, "\"{$v}\" is not an amount: write 625.00, CA\$625.00 or 625 CAD.");
+                }
+                break;
+        }
+    }
+
     /** One call: parse, then analyze. */
     public function check(string $source, array $given = [], string $engine = 'tab'): BwlScript
     {
@@ -286,7 +347,9 @@ final class BwlAnalyzer
     private function namesSomeone(string $who, bool $mayBeAdmins): bool
     {
         return str_contains($who, '@') || preg_match('/^\{[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\}$/', $who) === 1 || ($mayBeAdmins && $who === 'admins')
-            || preg_match('/^\{[a-z][a-z0-9_]*\}\.('.implode('|', Bwl::PARTIES).')$/', $who) === 1;
+            || preg_match('/^\{[a-z][a-z0-9_]*\}\.('.implode('|', Bwl::PARTIES).')$/', $who) === 1
+            // v0.51.0: the party a written loop names (for each role in [client, sponsor] ... as {case}.{role}).
+            || preg_match('/^\{[a-z][a-z0-9_]*\}\.\{[a-z][a-z0-9_]*\}$/', $who) === 1;
     }
 
     /**

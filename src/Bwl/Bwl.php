@@ -44,7 +44,7 @@ final class Bwl
     /** What a silent part may hold (2026-12-04): requests as its person, and checks of what they caused. */
     public const SILENT_VERBS = ['call', 'save', 'server', 'say'];
 
-    public const SILENT_EXPECTS = ['response', 'request', 'fetch', 'email', 'notification', 'says'];
+    public const SILENT_EXPECTS = ['response', 'request', 'fetch', 'email', 'notification', 'says', 'paid', 'contained', 'knowledge'];
 
     /** @return array<string, array<string, mixed>> */
     public static function expectations(): array

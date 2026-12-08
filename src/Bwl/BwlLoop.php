@@ -30,8 +30,11 @@ final class BwlLoop
             throw new \DomainException('There is no loop at this step.');
         }
         $item = (string) $for['args']['item'];
-        $list = (string) $for['args']['list'];
         $end = self::matchingEnd($steps, $cursor);
+        if (isset($for['args']['values'])) {
+            return self::expandWritten($steps, $cursor, $end, $for, $item, array_values((array) $for['args']['values']));
+        }
+        $list = (string) $for['args']['list'];
         if (! isset($saved[$list.'.count'])) {
             throw new \DomainException("{{$list}} is not a list: fetch it with a named fetch whose spec picks all (server fetch <name> ... as={$list}).");
         }
@@ -58,6 +61,41 @@ final class BwlLoop
             'steps' => [...array_slice($steps, 0, $cursor), $for, ...$out, ...array_slice($steps, $end + 1)],
             'items' => $count,
             'note' => $note,
+        ];
+    }
+
+    /**
+     * A written list (v0.51.0): `for each role in [client, consultant]`. Each copy reads `{role}` as the value itself,
+     * so nothing has to be saved.
+     *
+     * @param  list<array<string, mixed>>  $steps
+     * @param  array<string, mixed>  $for
+     * @param  list<string>  $values
+     * @return array{steps: list<array<string, mixed>>, items: int, note: string}
+     */
+    private static function expandWritten(array $steps, int $cursor, int $end, array $for, string $item, array $values): array
+    {
+        $count = count($values);
+        $body = array_slice($steps, $cursor + 1, $end - $cursor - 1);
+        $pattern = '/(?<!\\\\)\{'.preg_quote($item, '/').'\}/';
+        $out = [];
+        foreach ($values as $i => $value) {
+            foreach ($body as $step) {
+                array_walk_recursive($step, function (&$v) use ($pattern, $value) {
+                    if (is_string($v)) {
+                        $v = (string) preg_replace_callback($pattern, fn () => $value, $v);
+                    }
+                });
+                $step['loop'] = [...(array) ($step['loop'] ?? []), ['list' => '['.implode(', ', $values).']', 'index' => $i, 'of' => $count]];
+                $out[] = $step;
+            }
+        }
+        $for['args']['expanded'] = $count;
+
+        return [
+            'steps' => [...array_slice($steps, 0, $cursor), $for, ...$out, ...array_slice($steps, $end + 1)],
+            'items' => $count,
+            'note' => "Wrote out the loop over [".implode(', ', $values)."]: {$count} item(s).",
         ];
     }
 

@@ -17,15 +17,33 @@
     },
     "click": {
       "kind": "action", "engine": "tab",
-      "form": "click <role> \"<name>\"",
+      "form": "click [twice] <role> \"<name>\"",
       "args": [{"name": "target", "type": "target"}],
-      "says": "Click what a person would click: a button, link, tab, menu item or option, found by its role and its visible or accessible name."
+      "says": "Click what a person would click: a button, link, tab, menu item or option, found by its role and its visible or accessible name. click twice (v0.51.0) is the impatient person: two quick clicks with no wait between, then the page settles; pair it with expect request POST <path> -> 200 times=1 to prove a double press sends ONE request (one payment, one message)."
     },
     "type": {
       "kind": "action", "engine": "tab",
-      "form": "type <role> \"<name>\" = \"<text>\"",
+      "form": "type <role> \"<name>\" = \"<text>\" [slowly]",
       "args": [{"name": "target", "type": "target"}, {"name": "value", "type": "text"}],
-      "says": "Type into a field found by its label, replacing what is there."
+      "says": "Type into a field found by its label, replacing what is there. slowly (v0.51.0) types key by key like a person, so a field that searches or checks as you type sees every key."
+    },
+    "back": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "back",
+      "args": [],
+      "says": "Press the browser's Back button (v0.51.0), then wait for the page, as after goto. Proves a page survives a person going back (a wizard step, a paid page, a form that must not resubmit)."
+    },
+    "chaos": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "chaos [n=<1..10>]",
+      "args": [{"name": "n", "type": "word"}],
+      "says": "The fidgeting person (v0.51.0): n harmless fidgets (3 when not said), each one of scrolling, pressing Escape or Tab, or hovering a button; never a click and never typing, so nothing is changed. Follow it with expect page_healthy or the expect that must still hold."
+    },
+    "network": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "network slow <N>s | network offline | network normal",
+      "args": [{"name": "mode", "type": "word"}],
+      "says": "The bad connection (v0.51.0), in this tab only: slow 3s holds every request the page sends for that long (1 to 30 seconds); offline makes them fail as a dropped connection does; normal ends it. The walk's own requests are never touched, and it ends with the walk. Proves a page shows a spinner, a retry or a clear message instead of a blank or a double charge."
     },
     "choose": {
       "kind": "action", "engine": "tab",
@@ -119,9 +137,9 @@
     },
     "for": {
       "kind": "action", "read_only": true, "engine": "server",
-      "form": "for each <item> in {<list>} [at least 1]",
+      "form": "for each <item> in {<list>} [at least 1] | for each <item> in [<a>, <b>, ...]",
       "args": [{"name": "item", "type": "name"}, {"name": "list", "type": "name"}, {"name": "min", "type": "word"}],
-      "says": "Repeat the steps up to end each once for every item of a list the walk saved (server fetch ... pick=all as=<list>), e.g. for each applicant in {applicants}, then read the item's fields as {applicant.id}, {applicant.given_name}. The server writes the steps out once per item when the walk reaches the loop, so the steps inside are ordinary steps. An empty list runs them zero times; add at least 1 to fail instead. At most 50 items; a loop may hold one more loop, no deeper."
+      "says": "Repeat the steps up to end each once for every item of a list the walk saved (server fetch ... pick=all as=<list>), e.g. for each applicant in {applicants}, then read the item's fields as {applicant.id}, {applicant.given_name}. The server writes the steps out once per item when the walk reaches the loop, so the steps inside are ordinary steps. An empty list runs them zero times; add at least 1 to fail instead. At most 50 items; a loop may hold one more loop, no deeper. Or a WRITTEN list (v0.51.0), up to 20 single words separated by commas: for each role in [client, consultant, employer], then {role} is the word itself (as {case}.{role} ..., expect text \"{role}\")."
     },
     "reload": {
       "kind": "action", "read_only": true, "engine": "tab",
@@ -137,9 +155,9 @@
     },
     "save": {
       "kind": "action", "engine": "both",
-      "form": "save <name> = <path, response or value>",
+      "form": "save <name> = <path, response or value> | save <name> = amount \"<label>\" [in ...]",
       "args": [{"name": "name", "type": "name"}, {"name": "value", "type": "text"}],
-      "says": "Remember a value for later steps as {name}. Three kinds: the id in the current page's path (save case = path:2); a field of the last call's answer (save request = \"response:data.id\"), in a server walk after a call; or plain words. For a record the product made (a request, a payment), use the walk's OWN named fetch instead: server fetch <name> case={case} as=request saves it, and {request.id} reads its fields. Never a made-up value, and never a raw query (refused since v0.41.0)."
+      "says": "Remember a value for later steps as {name}. Three kinds: the id in the current page's path (save case = path:2); a field of the last call's answer (save request = \"response:data.id\"), in a server walk after a call; or plain words. For a record the product made (a request, a payment), use the walk's OWN named fetch instead: server fetch <name> case={case} as=request saves it, and {request.id} reads its fields. Never a made-up value, and never a raw query (refused since v0.41.0). In the tab, save total = amount \"Total due\" (v0.51.0) saves the money figure the page shows beside that label as a plain decimal (625.00), to compare later: expect value {= total == professional + government }."
     },
     "call": {
       "kind": "action", "engine": "server",
@@ -166,7 +184,7 @@
     "pay": {"says": "Pay something through the payments service's test path (a Stripe test card). server pay case={case} pays the case's payment step as its client: plan=instalments chooses an instalment plan the step offers (only after a request to pay in instalments was approved), with government_fees=first or second; coupon_code=X applies a coupon; what=balance pays a due instalment; what=activation the payment that activates a held case; what=consultant pays as the case's consultant. A BYO consultant's own plan names the consultant: what=subscription|renewal|failed_renewal|retries_exhausted|period_ends consultant={consultant} (subscription takes interval=month|year and coupon=CODE). A client's own tracker names the client: what=tracker client={client} plan=<slug> interval=month|year. A guest paying a link they were EMAILED (a sponsor) names the address it went to: what=sponsor_link to=<address> card=good|declined, optionally case={case} to wait for the case to record it and as=<name> to save the link's key. Never make up a plan key: the keys are worked out per case.", "params": ["case"]},
     "run": {"says": "Run a scheduled check now: server run instalments:advance (optionally case={case}).", "params": ["command"]},
     "shift_dates": {"says": "Move every date on a test case: server shift_dates case={case} days=-27.", "params": ["case", "days"]},
-    "clock": {"says": "Move THIS walk's own clock forward (v0.12.0): server clock by=3d (by=36h, 3d or 2w; at most 60 days; never back; case={case} optional, v0.14.0). Everything the walk does afterwards, and every job it causes, happens at the later time, so records simply age (a client waiting 3 days, a stale message, a reminder falling due). The scheduled checks that would have run in those days run at their own times, but only those that can be limited to this walk's own people, cases and conversations (or to the case named); the others are named as skipped. Delayed jobs the walk queued fall due. Nobody else's clock moves.", "params": ["case", "by"]},
+    "clock": {"says": "Move THIS walk's own clock forward (v0.12.0): server clock by=3d (by=36h, 3d or 2w; at most 60 days; never back; case={case} optional, v0.14.0). Or to a moment (v0.51.0): server clock to=2026-12-24 or to=2026-12-24T09:00 zone=America/Toronto (midnight when no time; the zone, else UTC), forward only and at most 60 days ahead; by= and to= never together. Everything the walk does afterwards, and every job it causes, happens at the later time, so records simply age (a client waiting 3 days, a stale message, a reminder falling due). The scheduled checks that would have run in those days run at their own times, but only those that can be limited to this walk's own people, cases and conversations (or to the case named); the others are named as skipped. Delayed jobs the walk queued fall due. Nobody else's clock moves.", "params": ["case", "by"]},
     "simulate": {"says": "Something from outside: server simulate case={case} event=card_declined | insufficient_funds | client_replies | ircc_letter_arrives | interac_pending (an Interac e-Transfer started, not yet received) | interac_settles (it arrives). What happens to an email a person was sent (v0.26.0) names the address instead of a case: server simulate event=email_delivered | email_delayed | email_rejected | email_complained (marked as spam) to=<address> [subject=\"<words in its subject>\"] [reason=\"<what the receiving server said>\" code=5.1.1]. It acts on the newest email to that address in the tester's Test inbox, through the same path a real delivery report takes, so a rejection of a mailbox that does not exist (5.1.1, the default) stops further mail to that address.", "params": ["event"]},
     "phone": {"says": "A TEST phone answers on WhatsApp (v0.25.0): server phone from=+15550100001 says=\"STOP\". Only a test number (+1555 then seven digits) and only on the test server's WhatsApp sandbox. The reply enters the real inbound path (STOP / START, a reply to a message) and is handled before the next step, so the next step reads its effect.", "params": ["from", "says"]},
     "test_calendar": {"says": "Connect a TEST calendar for a test consultant (v0.48.0): server test_calendar person={consultant} provider=google zone=Europe/London as=cal. Goes through the product's real connect, and the test consent screen approves it as that person, so no real Google, Microsoft or Zoom account is touched; {cal} is the new connection's id. provider is google, microsoft or zoom. zone is the calendar's own time zone: a busy time written without a zone is read in it. Only a test person on the test server.", "params": ["person", "provider", "as"]},
@@ -186,7 +204,20 @@
     "disabled": {"engine": "tab", "form": "expect disabled <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "That button, field ... is on the page but switched off: a person cannot use it yet (2026-12-04, owner: \"Decline for good\" stays off until the reason is 10 characters long, and a walk could not say so)."},
     "enabled": {"engine": "tab", "form": "expect enabled <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "That button, field ... is on the page and switched on, ready to use: the other half of expect disabled, once the condition is met."},
     "toast": {"engine": "tab", "form": "expect toast \"<words>\"", "says": "A success or info message with these words appeared."},
-    "request": {"engine": "both", "form": "expect request <METHOD> <path part> -> <status>", "says": "A request the page sent (or the api engine made) answered with this status, e.g. expect request POST /instalment-unlock-request -> 200."},
+    "request": {"engine": "both", "form": "expect request <METHOD> <path part> -> <status> [times=<N>]", "says": "A request the page sent (or the api engine made) answered with this status, e.g. expect request POST /instalment-unlock-request -> 200. times=N (v0.51.0) says exactly how many such requests were sent since the step before: after click twice, times=1 proves the double press sent one."},
+    "money": {"engine": "tab", "form": "expect money \"<label>\" = \"<amount>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "The money figure the page shows beside this label equals this amount (v0.51.0), to the cent: expect money \"Total due\" = \"625.00\", expect money \"Discount\" = \"-208.33\". The amount may carry its currency (CA$625.00, 625 CAD), and then the currency must match too; \"{total}\" reads a saved figure. The figure is the one in the label's own row, card or next element."},
+    "paid": {"engine": "server", "form": "expect paid case={case} [amount=<N>] [professional=<N>] [government=<N>] [discount=<N>] [currency=<CODE>]", "says": "What the payments ledger RECORDED for this case since the walk started (v0.51.0): the newest payment record's figures equal these, to the cent (amount is what was charged; professional and government are its two parts; discount is what came off). At least one figure. Proves the money, not only the page: a coupon that wrongly discounts the government fee fails here even when the page looks right."},
+    "contained": {"engine": "server", "form": "expect contained", "says": "Nothing this walk caused was emailed to a REAL address (v0.51.0): every email since the walk started went to a test address or the Test inbox. End every walk that sends mail with it. Negating it is refused."},
+    "reachable": {"engine": "tab", "form": "expect reachable <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "A person can scroll to it and press it (v0.51.0): scrolled into view through every scrolling parent, it sits inside the window and nothing covers it. The check for a modal's footer button on a short screen (expect reachable button \"Save\" in dialog \"Edit payment\"), where expect visible passes but the person cannot get there."},
+    "a11y": {"engine": "tab", "form": "expect a11y [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "The page (or the in container) has none of the basic accessibility faults (v0.51.0): a button or link with no name, an image with no alt, a field with no label, more than one main heading (h1), a positive tabindex, a repeated id. It names each fault it finds."},
+    "focus": {"engine": "tab", "form": "expect focus <role> \"<name>\"", "says": "The keyboard is on this element (v0.51.0): after a dialog opens its first field, after an error the field to fix, after press Tab the next control."},
+    "count": {"engine": "tab", "form": "expect count <role> [\"<words in its name>\"] = <N> [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "Exactly N of these are on the page (v0.51.0): expect count row = 3 in region \"Instalments\", expect count button \"Remove\" = 2. With words, only those whose name holds them. N may be a saved {name}."},
+    "order": {"engine": "tab", "form": "expect order \"<first words>\" before \"<second words>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "Both appear and the first comes before the second, reading top to bottom (v0.51.0): the newest message first, the first instalment before the second, a list sorted by date."},
+    "knowledge": {"engine": "server", "form": "expect knowledge <slug> [for=client|consultant|employer|admin|guest]", "says": "Porter has a published help entry with this slug (v0.51.0), for that audience when for= is said: a feature the walk proves is also one Porter can explain."},
+    "page_healthy": {"engine": "tab", "form": "expect page_healthy", "says": "The page is healthy (v0.51.0): no console error since the walk started, no request answered 500 or more, no 4xx since the step before, and no error screen (\"Something went wrong\", \"Application error\"). Each fault is named. The quick ending for any walk, and the check after chaos or network."},
+    "first_person": {"engine": "tab", "form": "expect first_person [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]", "says": "The assistant speaks in the first person (v0.51.0): no \"Porter will\", \"Porter can\", \"Mira is\" ... in what the assistant's panel (or the in container) shows. Names each slip."},
+    "quick": {"engine": "tab", "form": "expect quick <N>s", "says": "Every request the page sent since the step before was answered within N seconds (1 to 60, v0.51.0); names the slowest. The speedrun check: expect quick 2s after opening a dashboard."},
+    "stable": {"engine": "tab", "form": "expect stable", "says": "The page did not jump since the step before (v0.51.0): its layout-shift score is under 0.1, so a person does not press the wrong thing as content moves. A browser that cannot measure it reports not checked, never a pass."},
     "response": {"engine": "server", "form": "expect response <path> = \"<value>\"", "says": "One field of what the last call answered holds this value (v0.13.0), by its dotted path: expect response data.threshold_days = \"3\". In a list, rows[field=value] picks the ONE row whose field holds that value, so a walk finds its own entry among everybody else's: expect response data.rows[conversation_id={conv}].late.status = \"late\". It fails when no row or more than one matches."},
     "value": {"engine": "both", "form": "expect value {= <expression> }", "says": "An expression over what the walk saved is true (v0.47.0): money split into steps, a total, a date: expect value {= second.amount == plan.total - first.amount }, expect value {= list.length(rows) >= 2 }. Save each figure first (server fetch ... as=plan, save first = ...); it fails, naming the expression, when a name was never saved or the sum cannot be worked out. expect not value {= ... } holds when it is false."},
     "console_errors": {"engine": "tab", "form": "expect console_errors", "says": "Something was written to the browser console as an error since the walk started (v0.39.0). Almost always negated: expect not console_errors (nothing was written as an error)."},

@@ -23,6 +23,10 @@ final class BwlStep
         if ($this->verb === 'expect') {
             return (string) (Bwl::expectations()[$this->args['what'] ?? '']['engine'] ?? 'both');
         }
+        // v0.51.0: a money figure is read off the page.
+        if ($this->verb === 'save' && isset($this->args['amount'])) {
+            return 'tab';
+        }
 
         return (string) (Bwl::verbs()[$this->verb]['engine'] ?? 'both');
     }

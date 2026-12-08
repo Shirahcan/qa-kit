@@ -96,8 +96,19 @@ class GuidedChecklist
         $value = (string) ($a['value'] ?? '');
 
         return match (true) {
+            // v0.51.0: a money figure is read off the page, so the tester notes it.
+            $verb === 'save' && isset($a['amount']) => self::note("Note the amount beside \u{201C}{$a['amount']}\u{201D}"),
             in_array($verb, self::QUIET, true) => null,
+            $verb === 'click' && ! empty($a['twice']) => self::do(self::press($target).' twice, quickly', $target),
             $verb === 'click' => self::do(self::press($target), $target),
+            $verb === 'type' && ! empty($a['slowly']) => self::do("Type \u{201C}{$value}\u{201D} in \u{201C}{$name}\u{201D}, one key at a time", $target, $value),
+            $verb === 'back' => self::do("Press the browser\u{2019}s Back button", null),
+            $verb === 'chaos' => self::do('Fidget: scroll up and down, press Escape and Tab a few times (click nothing)', null),
+            $verb === 'network' => self::do(match ($a['mode'] ?? '') {
+                'offline' => 'Go offline: DevTools (F12), Network, set throttling to Offline',
+                'normal' => 'Back online: DevTools (F12), Network, set throttling to No throttling',
+                default => 'Slow the connection: DevTools (F12), Network, set throttling to Slow 4G',
+            }, null),
             $verb === 'check' => self::do("Tick \u{201C}{$name}\u{201D}", $target),
             $verb === 'uncheck' => self::do("Untick \u{201C}{$name}\u{201D}", $target),
             $verb === 'sign' => self::do("Sign in \u{201C}{$name}\u{201D}", $target),
@@ -126,7 +137,7 @@ class GuidedChecklist
         $what = (string) ($a['what'] ?? '');
         // What the page sent and what the server stored are the automated walk's own evidence; the tester's version of
         // them is the check's "What you should see" list, already on the card.
-        if (in_array($what, ['request', 'response', 'fetch'], true)) {
+        if (in_array($what, ['request', 'response', 'fetch', 'paid', 'contained', 'knowledge'], true)) {
             return null;
         }
         $not = ! empty($a['negated']);
@@ -145,6 +156,17 @@ class GuidedChecklist
             'link_to' => self::see(($not ? 'There is no link to ' : 'There is a link to ')."\u{201C}".($a['href'] ?? '')."\u{201D}{$in}", null),
             'console_errors' => self::see($not ? 'No errors in the browser console (F12, Console)' : 'The browser console shows an error', null),
             'says' => self::see(($not ? 'The content does NOT convey: ' : 'The content conveys: ')."\u{201C}".($a['claim'] ?? '')."\u{201D}", null),
+            // v0.51.0
+            'money' => self::see("\u{201C}".($a['label'] ?? '')."\u{201D} ".($not ? 'does not show ' : 'shows ')."\u{201C}".($a['value'] ?? '')."\u{201D}{$in}", null),
+            'reachable' => self::see($not ? "You cannot scroll to \u{201C}{$name}\u{201D}{$in}" : "You can scroll to \u{201C}{$name}\u{201D}{$in} and press it (try a short window)", $target),
+            'focus' => self::see("The cursor is ".($not ? 'not ' : '')."in \u{201C}{$name}\u{201D}", $target),
+            'count' => self::see(($not ? 'Not exactly ' : 'Exactly ').($a['count'] ?? '').' '.($a['role'] ?? '').(isset($a['name']) ? " \u{201C}{$a['name']}\u{201D}" : '')."{$in}", null),
+            'order' => self::see("\u{201C}".($a['first'] ?? '')."\u{201D} comes ".($not ? 'after' : 'before')." \u{201C}".($a['second'] ?? '')."\u{201D}{$in}", null),
+            'page_healthy' => self::see($not ? 'The page shows an error' : 'No error screen, and no errors in the browser console (F12, Console)', null),
+            'stable' => self::see($not ? 'The page jumps as it loads' : 'Nothing jumps or moves under your cursor', null),
+            'quick' => self::see(($not ? 'Something takes longer than ' : 'Everything answers within ').($a['seconds'] ?? '').' seconds', null),
+            'first_person' => self::see($not ? 'The assistant names itself ("Porter will ...")' : 'The assistant says "I", never "Porter will ..."', null),
+            'a11y' => self::see($not ? 'Something has no label' : 'Every button, link, image and field has a name or label', null),
             default => null,
         };
     }
