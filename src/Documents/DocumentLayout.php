@@ -16,17 +16,34 @@ final class DocumentLayout
 {
     public const STAMP = 'TEST DOCUMENT - generated for software testing, not a real record';
 
-    public const DATA_VARIANTS = ['expired', 'name_mismatch'];
+    /**
+     * v0.53.0: `unsigned` (the signature and signing date left blank: a form or agreement nobody signed) and `outdated`
+     * (every date but a birth date moved back a year: a statement or certificate too old to rely on).
+     */
+    public const DATA_VARIANTS = ['expired', 'name_mismatch', 'unsigned', 'outdated'];
+
+    /** Field names that hold an end of validity, for `expired`. */
+    private const EXPIRY = '/(expiry|expires|valid_until|valid_to)/';
+
+    /** Field names that are a signature or its date, for `unsigned`. */
+    private const SIGNATURE = '/^(signed_by|signature|date_signed|signed_on)$/';
 
     public const VISUAL_VARIANTS = ['blurred', 'rotated', 'low_resolution', 'cropped'];
 
     /**
      * @param  array<string, string|null>  $person  name, surname, given_names, date_of_birth (Y-m-d), nationality (3 letters), sex
      * @param  array<string, string>  $overrides  field name => value, from the tester
-     * @return array{kind: string, title: string, stamp: string, fields: list<array{name: string, label: string, value: string}>, mrz: array{0: string, 1: string}|null, photo: bool, visual: string|null, variant: string|null}
+     * @param  list<string>  $missing  field names left blank (v0.53.0): a document missing what a reader needs
+     * @return array{kind: string, title: string, stamp: string, fields: list<array{name: string, label: string, value: string}>, mrz: array{0: string, 1: string}|null, photo: bool, visual: string|null, variant: string|null, body: string|null, issuer: string|null, signed: bool}
      */
-    public static function build(QaDocumentTemplate $template, array $person, array $overrides = [], ?string $variant = null): array
+    public static function build(QaDocumentTemplate $template, array $person, array $overrides = [], ?string $variant = null, array $missing = []): array
     {
+        $names = array_map(fn ($f) => (string) $f['name'], (array) $template->fields);
+        foreach ($missing as $m) {
+            if (! in_array($m, $names, true)) {
+                throw new \InvalidArgumentException('"'.$m.'" is not a field of '.$template->title.'. Its fields are: '.implode(', ', $names).'.');
+            }
+        }
         if ($variant !== null && ! in_array($variant, [...self::DATA_VARIANTS, ...self::VISUAL_VARIANTS], true)) {
             throw new \InvalidArgumentException('"'.$variant.'" is not a variant. Choose one of: '.implode(', ', [...self::DATA_VARIANTS, ...self::VISUAL_VARIANTS]).'.');
         }
@@ -44,21 +61,45 @@ final class DocumentLayout
         }
         if ($variant === 'expired') {
             foreach ($values as $name => $v) {
-                if (str_contains($name, 'expiry')) {
+                if (preg_match(self::EXPIRY, $name)) {
                     $values[$name] = date('Y-m-d', strtotime('-30 days'));
                 }
             }
+        }
+        if ($variant === 'outdated') {
+            foreach ($values as $name => $v) {
+                if ($name !== 'date_of_birth' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+                    $values[$name] = date('Y-m-d', strtotime($v.' -1 year'));
+                }
+            }
+        }
+        if ($variant === 'unsigned') {
+            foreach ($values as $name => $v) {
+                if (preg_match(self::SIGNATURE, $name)) {
+                    $values[$name] = '';
+                }
+            }
+        }
+        foreach ($missing as $m) {
+            $values[$m] = '';
         }
 
         $fields = [];
         foreach ((array) $template->fields as $field) {
             $fields[] = ['name' => (string) $field['name'], 'label' => (string) $field['label'], 'value' => $values[$field['name']]];
         }
+        // A letter's paragraphs, each {field} replaced by its value (a blank field reads as a blank line to fill).
+        $body = trim((string) ($template->body ?? '')) === '' ? null
+            : (string) preg_replace_callback('/\{([a-z][a-z0-9_]*)\}/', fn ($m) => array_key_exists($m[1], $values)
+                ? ($values[$m[1]] !== '' ? $values[$m[1]] : '________') : $m[0], (string) $template->body);
 
         return [
             'kind' => $template->kind, 'title' => $template->title, 'stamp' => self::STAMP, 'fields' => $fields,
             'mrz' => $template->has_mrz ? self::mrz($values) : null, 'photo' => (bool) $template->has_photo,
             'visual' => in_array($variant, self::VISUAL_VARIANTS, true) ? $variant : null, 'variant' => $variant,
+            'body' => $body, 'issuer' => $template->issuer ?? null,
+            // Whether it carries a signature: a template with a signature field, and that field filled.
+            'signed' => array_reduce(array_keys($values), fn ($c, $n) => $c || (preg_match(self::SIGNATURE, $n) && $values[$n] !== ''), false),
         ];
     }
 

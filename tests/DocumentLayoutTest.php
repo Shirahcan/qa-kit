@@ -77,4 +77,54 @@ class DocumentLayoutTest extends RegisterTestCase
         $this->expectException(\InvalidArgumentException::class);
         DocumentLayout::build(QaDocumentTemplate::forKind('passport'), self::FEMI, [], 'forged');
     }
+
+    /** A product's own letter, registered through qa-kit.document_templates (v0.53.0). */
+    public static function all(): array
+    {
+        $f = fn (string $name, string $label, string $source, string $default = '') => compact('name', 'label', 'source', 'default');
+
+        return [
+            ['kind' => 'test_letter', 'title' => 'Test letter', 'has_mrz' => false, 'has_photo' => false, 'audience' => 'government',
+                'issuer' => 'Test office', 'aliases' => ['Procedural fairness letter'],
+                'body' => 'Dear {applicant}, reply by {deadline}.',
+                'fields' => [$f('applicant', 'Applicant', 'person.name'), $f('deadline', 'Deadline', 'date:+30 days'),
+                    $f('signed_by', 'Signed by', 'literal', 'Test officer'), $f('date_signed', 'Date signed', 'date:-1 day')]],
+            ['kind' => 'passport', 'aliases' => ['Data Page', 'bio page']],
+        ];
+    }
+
+    public function test_a_product_letter_fills_its_body_and_the_new_variants_and_missing_fields_apply(): void
+    {
+        config(['qa-kit.document_templates' => [self::class]]);
+        $this->assertSame(7, QaDocumentTemplate::ensureDefaults());
+        $letter = QaDocumentTemplate::forKind('test_letter');
+
+        $layout = DocumentLayout::build($letter, self::FEMI);
+        $this->assertSame('Dear Femi Okonkwo, reply by '.date('Y-m-d', strtotime('+30 days')).'.', $layout['body']);
+        $this->assertSame('Test office', $layout['issuer']);
+        $this->assertTrue($layout['signed']);
+
+        $unsigned = DocumentLayout::build($letter, self::FEMI, [], 'unsigned');
+        $this->assertSame('', $this->value($unsigned, 'signed_by'));
+        $this->assertFalse($unsigned['signed']);
+
+        $old = DocumentLayout::build($letter, self::FEMI, [], 'outdated');
+        $this->assertSame(date('Y-m-d', strtotime($this->value($layout, 'date_signed').' -1 year')), $this->value($old, 'date_signed'));
+
+        $gap = DocumentLayout::build($letter, self::FEMI, [], null, ['deadline']);
+        $this->assertSame('', $this->value($gap, 'deadline'));
+        $this->assertStringContainsString('reply by ________', $gap['body']);
+
+        // Matching a slot title: the kind's own words, or the longest alias the title holds.
+        $this->assertSame('passport', QaDocumentTemplate::forTitle("Spouse's Passport - Data Page")->kind);
+        $this->assertSame('test_letter', QaDocumentTemplate::forTitle('Upload the procedural fairness letter')->kind);
+        $this->assertSame('bank_statement', QaDocumentTemplate::forTitle('Bank Statements')->kind);
+        $this->assertNull(QaDocumentTemplate::forTitle('Something nobody templated'));
+        $this->assertNull(QaDocumentTemplate::forTitle('Passportless travel note'), 'whole words only');
+        // The product only added aliases to passport: its fields are qa-kit's.
+        $this->assertTrue(QaDocumentTemplate::forKind('passport')->has_mrz);
+
+        $this->expectException(\InvalidArgumentException::class);
+        DocumentLayout::build($letter, self::FEMI, [], null, ['nonsense']);
+    }
 }

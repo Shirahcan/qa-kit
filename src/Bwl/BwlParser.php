@@ -506,8 +506,10 @@ final class BwlParser
 
     private function document(string $doc, string $form): string
     {
-        if (! preg_match('/^test:[a-z0-9-]+$/', $doc)) {
-            throw new \InvalidArgumentException("Only TEST documents can be uploaded (test:passport, test:bank-statement ...). The form is: {$form}");
+        // v0.53.0 (owner 2026-12-08): `{x}` is a file `server make file ... as=x` made earlier in the walk, with the
+        // props the check needs (a passport under another name, an expired one). The tester's card serves the same file.
+        if (! preg_match('/^(test:[a-z0-9-]+|\{[a-z][a-z0-9_]*\})$/', $doc)) {
+            throw new \InvalidArgumentException("Only TEST documents can be uploaded: a file the walk made ({pp}, from server make file ... as=pp) or a plain specimen (test:passport, test:bank-statement ...). The form is: {$form}");
         }
 
         return $doc;

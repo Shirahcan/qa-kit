@@ -122,5 +122,6 @@ BWL);
     public function test_file_label_reads_as_words(): void
     {
         $this->assertSame('test bank statement', GuidedChecklist::fileLabel('test:bank-statement'));
+        $this->assertSame('test file made as pp', GuidedChecklist::fileLabel('{pp}'));
     }
 }

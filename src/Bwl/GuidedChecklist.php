@@ -104,6 +104,11 @@ class GuidedChecklist
     /** "test:bank-statement" as "test bank statement". */
     public static function fileLabel(string $document): string
     {
+        // A made file ({pp}) is named by the runtime once it exists; until then it is the file the walk made.
+        if (preg_match('/^\{([a-z][a-z0-9_]*)\}$/', $document, $m)) {
+            return 'test file made as '.$m[1];
+        }
+
         return 'test '.str_replace('-', ' ', str_starts_with($document, 'test:') ? substr($document, 5) : $document);
     }
 

@@ -39,7 +39,7 @@ final class BwlSpec
         }
         $out[] = '';
         $out[] = 'Rules: start from the check\'s start state (make it with server make, or read the names you are given), act as each person with as, '
-            .'and end every expectation of the check with an expect line. Never use CSS, XPath or ids from the page source. Never upload anything but a test: document. '
+            .'and end every expectation of the check with an expect line. Never use CSS, XPath or ids from the page source. Never upload anything but a test document: a file the walk made with server make file ... as=x (then = {x} or field={x}) whenever what the document SAYS matters, a test: specimen otherwise. '
             .'Payment pages leave the product: pay with server pay, never by typing card numbers.';
 
         return implode("\n", $out);

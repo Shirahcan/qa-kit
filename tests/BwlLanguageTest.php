@@ -239,6 +239,25 @@ expect says \"a short summary of the funds letter\" from saved:note", ['thread']
         $this->assertStringContainsString('{case} is read before anything saved it', $messages[7]);
     }
 
+    public function test_a_made_file_is_uploaded_by_its_saved_name_and_set_up_on_a_case(): void
+    {
+        $script = (new BwlAnalyzer)->check(implode("\n", [
+            'server make case package="study permit" as=case',
+            'server make file kind=passport user={case}.client variant=name_mismatch as=pp',
+            'server upload file={pp} on={case} slot="Passport"',
+            'upload button "Attach file" = {pp}',
+        ]));
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame('{pp}', $steps[3]['args']['document']);
+        $this->assertSame('upload', $steps[2]['args']['op']);
+
+        $bad = (new BwlAnalyzer)->check("upload button \"Attach file\" = pp\nupload button \"Attach file\" = {pp}");
+        $messages = array_column($bad->toArray()['problems'], 'message');
+        $this->assertStringContainsString('a file the walk made', $messages[0]);
+        $this->assertStringContainsString('{pp} is read before anything saved it', $messages[1]);
+    }
+
     public function test_a_consultants_own_subscription_is_paid_by_naming_the_consultant(): void
     {
         $script = (new BwlAnalyzer)->check('server pay what=renewal consultant={consultant}', ['consultant']);
@@ -275,7 +294,7 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $what => $d) {
             $this->assertStringStartsWith("expect {$what}", $d['form']);
         }
-        $this->assertSame(['make', 'fetch', 'pay', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'availability', 'tab_zone', 'call_event', 'reply'], array_keys(Bwl::serverOps()));
+        $this->assertSame(['make', 'fetch', 'pay', 'upload', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'availability', 'tab_zone', 'call_event', 'reply'], array_keys(Bwl::serverOps()));
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
     }
 
