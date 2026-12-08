@@ -20,6 +20,16 @@ final class BwlSpec
         }
         $out[] = '';
         $out[] = 'Roles a target can have: '.implode(', ', Bwl::roles()).'. A name is the words a person sees or a screen reader announces (a button\'s text, a field\'s label).';
+        // v0.54.0 (owner 2026-12-08): a step for some screen sizes only.
+        $sizes = [];
+        $widths = BwlParser::VIEWPORTS;
+        $names = array_keys($widths);
+        foreach ($names as $i => $name) {
+            $sizes[] = $name.' '.(isset($names[$i + 1]) ? ($widths[$name] === 0 ? 'below '.$widths[$names[$i + 1]] : $widths[$name].'-'.($widths[$names[$i + 1]] - 1)).' px' : $widths[$name].' px and up');
+        }
+        $out[] = 'Screen sizes: end any step with [on xs,sm] to take it only on those sizes; on any other it is skipped and the walk carries on ('
+            .implode(', ', $sizes).'). Use it only where the page really differs (a phone\'s "Menu" button, a list a phone does not open by itself); '
+            .'a step every size takes the same way needs no tag. A walk on the server has no screen, so it skips a tagged step.';
         $out[] = '';
         $out[] = 'Server steps (TEST data only): '.Bwl::verbs()['server']['form'];
         foreach (Bwl::serverOps() as $op => $o) {

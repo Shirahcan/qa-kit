@@ -91,7 +91,7 @@ class GuidedChecklist
             }
             $line = self::line($step);
             if ($line !== null) {
-                $current['lines'][] = $line;
+                $current['lines'][] = self::onScreens($line, $step);
             }
         }
         if ($current['lines'] !== []) {
@@ -99,6 +99,55 @@ class GuidedChecklist
         }
 
         return ['items' => $items, 'people' => $people];
+    }
+
+    /** What each screen size is called on a tester's card. */
+    private const SCREENS = ['xs' => 'phones', 'sm' => 'large phones', 'md' => 'tablets', 'lg' => 'laptops', 'xl' => 'large desktop screens'];
+
+    /**
+     * A step taken only on some screen sizes (`[on xs,sm]`, v0.54.0) says so on the card (owner 2026-12-08: "should
+     * properly state the viewport target e.g. on phones/mobile: do ...; on laptop/desktop: ..."): its words start "On
+     * phones:", and the sizes ride along for the card to show.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $step
+     * @return array<string, mixed>
+     */
+    private static function onScreens(array $line, array $step): array
+    {
+        $sizes = array_values(array_intersect(array_keys(BwlParser::VIEWPORTS), (array) ($step['args']['viewports'] ?? [])));
+        if ($sizes === []) {
+            return $line;
+        }
+        $words = self::screens($sizes);
+        $text = (string) ($line['text'] ?? '');
+
+        return ['text' => 'On '.$words.': '.($text === '' ? $text : mb_strtolower(mb_substr($text, 0, 1)).mb_substr($text, 1))]
+            + ['viewports' => $sizes, 'screens' => $words] + $line;
+    }
+
+    /** ["xs","sm"] as "phones", ["lg","xl"] as "laptops and desktops", otherwise each size's own name. */
+    public static function screens(array $sizes): string
+    {
+        $set = array_values(array_intersect(array_keys(BwlParser::VIEWPORTS), $sizes));
+        $names = [];
+        if (array_intersect(['xs', 'sm'], $set) === ['xs', 'sm']) {
+            $names[] = 'phones';
+            $set = array_values(array_diff($set, ['xs', 'sm']));
+        }
+        $wide = array_values(array_intersect(['lg', 'xl'], $set)) === ['lg', 'xl'];
+        foreach ($set as $s) {
+            if ($wide && in_array($s, ['lg', 'xl'], true)) {
+                continue;
+            }
+            $names[] = self::SCREENS[$s];
+        }
+        if ($wide) {
+            $names[] = 'laptops and desktops';
+        }
+        $last = array_pop($names);
+
+        return $names === [] ? (string) $last : implode(', ', $names).' and '.$last;
     }
 
     /** "test:bank-statement" as "test bank statement". */

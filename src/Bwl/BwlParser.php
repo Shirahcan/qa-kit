@@ -32,13 +32,42 @@ final class BwlParser
         return new BwlScript($steps, $problems);
     }
 
-    private function step(int $line, string $text): BwlStep
+    /**
+     * Screen sizes a step may be tagged for (v0.54.0, owner 2026-12-08: "tag steps to viewports e.g. viewport=xs,sm"),
+     * by the browser's width, on Tailwind's breakpoints so they match how the pages change: the lowest width of each.
+     */
+    public const VIEWPORTS = ['xs' => 0, 'sm' => 640, 'md' => 768, 'lg' => 1024, 'xl' => 1280];
+
+    /**
+     * A trailing `[on xs,sm]`: the step is taken only on those screen sizes and skipped on the others (a phone's "Menu"
+     * button a desktop never shows). Lifted off before the step itself is read.
+     *
+     * @return array{0: string, 1: ?list<string>}
+     */
+    private function viewports(string $text): array
     {
+        if (preg_match('/^(.*\S)\s+\[on\s+([^\]]*)\]\s*$/s', $text, $m) !== 1) {
+            return [$text, null];
+        }
+        $sizes = array_values(array_unique(array_filter(array_map(fn ($s) => strtolower(trim($s)), explode(',', $m[2])), fn ($s) => $s !== '')));
+        $unknown = array_diff($sizes, array_keys(self::VIEWPORTS));
+        if ($sizes === [] || $unknown !== []) {
+            throw new \InvalidArgumentException('"[on '.$m[2].']" names '.($sizes === [] ? 'no screen size' : 'a screen size I do not know ('.implode(', ', $unknown).')')
+                .'. The sizes are '.implode(', ', array_keys(self::VIEWPORTS)).', for example [on xs,sm].');
+        }
+
+        return [$m[1], $sizes];
+    }
+
+    private function step(int $line, string $raw): BwlStep
+    {
+        [$text, $viewports] = $this->viewports($raw);
+        $on = $viewports === null ? [] : ['viewports' => $viewports];
         // v0.47.0: `expect [not] value {= expr }` takes the rest of the line as written (words would split it).
         if (preg_match('/^expect\s+(not\s+)?value(?:\s+(.*))?$/is', $text, $m) === 1) {
             $args = ['what' => 'value'] + (($m[1] ?? '') !== '' ? ['negated' => true] : []) + ['expression' => $this->valueExpression((string) ($m[2] ?? ''))];
 
-            return new BwlStep($line, 'expect', self::compiled($args), $text);
+            return new BwlStep($line, 'expect', self::compiled($args + $on), $raw);
         }
         $t = $this->tokens($text);
         $verb = strtolower((string) array_shift($t)['v']);
@@ -84,7 +113,7 @@ final class BwlParser
             throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
         }
 
-        return new BwlStep($line, $verb, self::compiled($args), $text);
+        return new BwlStep($line, $verb, self::compiled($args + $on), $raw);
     }
 
     /** `{= expr }`, exactly one and nothing else, after `expect [not] value`. */
