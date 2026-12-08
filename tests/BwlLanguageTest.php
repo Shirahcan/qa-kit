@@ -348,6 +348,14 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertTrue((new BwlAnalyzer)->check('server simulate case={case} event=card_declined', ['case'], 'api')->ok());
     }
 
+    /** v0.54.3: the mail service failing for one test address is about that address, like an email event. */
+    public function test_a_mail_outage_names_its_address_not_a_case(): void
+    {
+        $this->assertTrue((new BwlAnalyzer)->check('server simulate event=mail_down to={client} minutes=10', ['client'], 'api')->ok());
+        $this->assertTrue((new BwlAnalyzer)->check('server simulate event=mail_restored to={client}', ['client'], 'api')->ok());
+        $this->assertFalse((new BwlAnalyzer)->check('server simulate event=mail_down', [], 'api')->ok(), 'an outage needs to=');
+    }
+
     public function test_the_spec_taught_to_the_model_names_every_verb_op_and_expectation(): void
     {
         $spec = BwlSpec::text();
