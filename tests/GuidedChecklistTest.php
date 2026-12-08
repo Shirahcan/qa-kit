@@ -97,6 +97,28 @@ BWL);
         $this->assertSame("Do \u{201C}add to checklist\u{201D} on this page", $lines[0]['text']);
     }
 
+    public function test_a_notification_is_an_item_for_the_person_told_and_the_walk_goes_back_after(): void
+    {
+        $script = (new BwlParser)->parse(<<<'BWL'
+server make user role=admin first_name="Test" last_name="Admin" as=admin
+as {client}
+goto /client/messages
+click button "Send message"
+expect notification to={admin} event="message flagged"
+expect text "Sent"
+expect notification to=admins event="paid twice"
+BWL);
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $out = GuidedChecklist::build($script->toArray()['steps'], 3);
+
+        $this->assertContains('{admin}', $out['people'], 'the person told can be jumped to');
+        $this->assertSame(['{client}', '{admin}', '{client}'], array_column($out['items'], 'person'));
+        $this->assertNull($out['items'][1]['path'], 'the admin starts on their own home page');
+        $this->assertStringContainsString("a notification about \u{201C}message flagged\u{201D} is there", $out['items'][1]['lines'][0]['text']);
+        $this->assertSame('/client/messages', $out['items'][2]['path'], 'back to where the walk was');
+        $this->assertStringContainsString('Every admin gets a notification', $out['items'][2]['lines'][1]['text']);
+    }
+
     public function test_file_label_reads_as_words(): void
     {
         $this->assertSame('test bank statement', GuidedChecklist::fileLabel('test:bank-statement'));

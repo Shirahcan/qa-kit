@@ -44,6 +44,11 @@ class GuidedChecklist
             if (($step['verb'] ?? null) === 'goto' && $i < $setupCount) {
                 $path = (string) ($step['args']['path'] ?? '');
             }
+            // A person told by a notification is someone the tester must be able to jump to (2026-12-08).
+            $told = self::notified($step);
+            if ($told !== null && $i >= $setupCount && ! in_array($told, $people, true)) {
+                $people[] = $told;
+            }
         }
 
         $items = [];
@@ -65,6 +70,22 @@ class GuidedChecklist
                     $current = ['person' => $current['person'], 'path' => null, 'lines' => []];
                 }
                 $current['path'] = (string) ($step['args']['path'] ?? '');
+
+                continue;
+            }
+            /*
+             * A NOTIFICATION IS SEEN BY THE PERSON TOLD, NOT BY WHOEVER THE WALK IS (2026-12-08, a tester on
+             * porter-flags-a-payment-outside-portify: "No way to check if admins sees it"). The automated walk reads the
+             * notification from the server; a tester has to be that person and open their bell. So it is an item of its
+             * own, for that person, and the walk goes back to whoever it was afterwards.
+             */
+            $told = self::notified($step);
+            if ($told !== null && $told !== $current['person']) {
+                if ($current['lines'] !== []) {
+                    $items[] = $current;
+                }
+                $items[] = ['person' => $told, 'path' => null, 'lines' => [self::notification((array) ($step['args'] ?? []))]];
+                $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => []];
 
                 continue;
             }
@@ -166,6 +187,8 @@ class GuidedChecklist
             'stable' => self::see($not ? 'The page jumps as it loads' : 'Nothing jumps or moves under your cursor', null),
             'quick' => self::see(($not ? 'Something takes longer than ' : 'Everything answers within ').($a['seconds'] ?? '').' seconds', null),
             'first_person' => self::see($not ? 'The assistant names itself ("Porter will ...")' : 'The assistant says "I", never "Porter will ..."', null),
+            // 2026-12-08: was dropped, so a tester never saw that a notification was expected at all.
+            'notification' => self::notification($a),
             'a11y' => self::see($not ? 'Something has no label' : 'Every button, link, image and field has a name or label', null),
             default => null,
         };
@@ -208,6 +231,37 @@ class GuidedChecklist
     private static function do(string $text, ?array $target, ?string $value = null): array
     {
         return array_filter(['kind' => 'do', 'text' => $text, 'target' => $target, 'value' => $value], fn ($v) => $v !== null);
+    }
+
+    /**
+     * The person an `expect notification to=<person>` names, or null. `to=admins` names nobody in particular: a walk
+     * that wants a tester to see it makes its own test admin and names them (`to={admin}`).
+     */
+    private static function notified(array $step): ?string
+    {
+        if (($step['verb'] ?? null) !== 'expect' || (($step['args']['what'] ?? null) !== 'notification')) {
+            return null;
+        }
+        $to = trim((string) ($step['args']['params']['to'] ?? ''));
+
+        return $to === '' || $to === 'admins' ? null : $to;
+    }
+
+    /** What the person told should find in their notifications (the bell). */
+    private static function notification(array $a): array
+    {
+        $event = (string) ($a['params']['event'] ?? '');
+        $not = ! empty($a['negated']);
+        $what = $event !== '' ? "\u{201C}{$event}\u{201D}" : 'this';
+        if (trim((string) ($a['params']['to'] ?? '')) === 'admins') {
+            return self::see($not
+                ? "No admin gets a notification about {$what}"
+                : "Every admin gets a notification about {$what} (as an admin, open the bell)", null);
+        }
+
+        return self::see($not
+            ? "Open the bell (Notifications): there is NO notification about {$what}"
+            : "Open the bell (Notifications): a notification about {$what} is there", null);
     }
 
     private static function see(string $text, ?array $target): array
