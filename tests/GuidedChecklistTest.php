@@ -119,6 +119,28 @@ BWL);
         $this->assertStringContainsString('Every admin gets a notification', $out['items'][2]['lines'][1]['text']);
     }
 
+    /** v0.55.0 (flows): items carry their scene; a hand-over carries its line; asking Porter is an item line. */
+    public function test_a_flow_story_is_told_in_scenes_with_hand_overs(): void
+    {
+        $script = (new BwlParser)->parse(implode("\n", [
+            'save case = 42',
+            'as {case}.client',
+            'scene upload "Ana uploads her passport"',
+            'goto /client/cases/{case}',
+            'click button "Upload"',
+            'scene review "Her consultant looks at it"',
+            'hand over to {case}.consultant "Now you are Maya, her consultant"',
+            'goto /consultant/cases/{case}',
+            'ask porter "Is this passport readable?"',
+        ]));
+        $out = GuidedChecklist::build($script->toArray()['steps'], 2);
+
+        $this->assertSame(['upload', 'review'], array_column(array_column($out['items'], 'scene'), 'id'));
+        $this->assertSame('Now you are Maya, her consultant', $out['items'][1]['handover']);
+        $this->assertSame('{case}.consultant', $out['items'][1]['person']);
+        $this->assertStringContainsString('Is this passport readable?', $out['items'][1]['lines'][0]['text']);
+    }
+
     public function test_file_label_reads_as_words(): void
     {
         $this->assertSame('test bank statement', GuidedChecklist::fileLabel('test:bank-statement'));

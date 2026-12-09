@@ -76,8 +76,21 @@ final class BwlParser
             throw new \InvalidArgumentException("\"{$verb}\" is not a step. The steps are: ".implode(', ', array_keys($verbs)).'.');
         }
         $form = (string) $verbs[$verb]['form'];
+        // v0.55.0 (Portify plan flow-tester-passes): `hand over to <person> ["<line>"]` IS an `as` with a line for the
+        // tester's card ("Now you are the consultant"), so every engine runs it exactly as it runs `as`.
+        if ($verb === 'hand') {
+            $args = ['handover' => true] + $this->handOver($t, $form);
+            if ($t !== []) {
+                throw new \InvalidArgumentException('Unexpected "'.$t[0]['v'].'" at the end. The form is: '.$form);
+            }
+
+            return new BwlStep($line, 'as', self::compiled($args + $on), $raw);
+        }
         $args = match ($verb) {
             'as' => ['person' => $this->word($t, 'the person (an email or a saved {name})', $form)],
+            // v0.55.0: a flow's story is told in scenes; the card and the run record follow them.
+            'scene' => $this->scene($t, $form),
+            'ask' => $this->ask($t, $form),
             'goto' => ['path' => $this->path($this->word($t, 'the page path', $form), $form)],
             // v0.51.0: `click twice` is the impatient person (two quick clicks); `type ... slowly` the key-by-key typist.
             'click' => $this->bare($t, 'twice') + ['target' => $this->target($t, $form)],
@@ -212,6 +225,47 @@ final class BwlParser
     }
 
     /** `silently as <person>`: the person a silent part acts as. */
+    /** `scene <id> "<title>"`: where one scene of a flow's story starts. */
+    private function scene(array &$t, string $form): array
+    {
+        $id = $this->word($t, 'the scene id', $form);
+        if (! preg_match('/^[a-z][a-z0-9-]*$/', $id)) {
+            throw new \InvalidArgumentException("A scene id is lower-case words with dashes, not \"{$id}\". The form is: {$form}");
+        }
+
+        return ['id' => $id, 'title' => trim($this->quoted($t, 'the scene title', $form))];
+    }
+
+    /** `hand over to <person> ["<line>"]`. */
+    private function handOver(array &$t, string $form): array
+    {
+        foreach (['over', 'to'] as $w) {
+            if (strtolower((string) ($t[0]['v'] ?? '')) !== $w || ($t[0]['q'] ?? false)) {
+                throw new \InvalidArgumentException('Write it as: '.$form);
+            }
+            array_shift($t);
+        }
+        $person = $this->word($t, 'the person (an email, a saved {name} or {case}.consultant)', $form);
+        $line = ($t[0]['q'] ?? false) ? trim((string) array_shift($t)['v']) : null;
+
+        return ['person' => $person] + ($line !== null && $line !== '' ? ['line' => $line] : []);
+    }
+
+    /** `ask porter "<question>"`: typed into the assistant's panel as the person acting; `expect says` reads the answer. */
+    private function ask(array &$t, string $form): array
+    {
+        if (strtolower((string) ($t[0]['v'] ?? '')) !== 'porter' || ($t[0]['q'] ?? false)) {
+            throw new \InvalidArgumentException('Say who is asked: '.$form);
+        }
+        array_shift($t);
+        $question = trim($this->quoted($t, 'the question', $form));
+        if ($question === '') {
+            throw new \InvalidArgumentException('Write the question. The form is: '.$form);
+        }
+
+        return ['to' => 'porter', 'question' => $question];
+    }
+
     private function silently(array &$t, string $form): string
     {
         if (strtolower((string) ($t[0]['v'] ?? '')) !== 'as' || ($t[0]['q'] ?? false)) {

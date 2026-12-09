@@ -111,6 +111,24 @@
       "args": [],
       "says": "Read the browser console's errors and warnings so far on this page (v0.16.0). Changes nothing."
     },
+    "scene": {
+      "kind": "action", "read_only": true, "engine": "both",
+      "form": "scene <id> \"<title>\"",
+      "args": [{"name": "id", "type": "word"}, {"name": "title", "type": "text"}],
+      "says": "Where one scene of a flow's story starts (v0.55.0, flows): a tester-facing story is told in scenes, each named in the flow's file with the unit checks it re-proves. The tester's card shows \"Scene 3 of 9: <title>\", a run records each scene's outcome, and a tester can resume at a scene. Ids are lower-case words with dashes, unique in the walk. Changes nothing on the page."
+    },
+    "hand": {
+      "kind": "action", "read_only": true, "engine": "both",
+      "form": "hand over to <person> [\"<line>\"]",
+      "args": [{"name": "person", "type": "person"}],
+      "says": "The story moves to another person (v0.55.0, flows): exactly as <person>, plus a line the tester's card shows (\"Now you are Maya, Ana's consultant\"). Use it at a scene where the person changes, so a non-technical tester always knows whose eyes they are looking through."
+    },
+    "ask": {
+      "kind": "action", "read_only": false, "engine": "both",
+      "form": "ask porter \"<question>\"",
+      "args": [{"name": "question", "type": "text"}],
+      "says": "The acting person asks the assistant in its own panel (v0.55.0), the way they would: in the tab the panel opens, the question is typed and sent, and the step waits for the answer to settle; on the server it is asked through the same chat route as that person. Follow it with expect says \"<what the answer must convey>\" (and expect first_person)."
+    },
     "say": {
       "kind": "action", "read_only": true, "engine": "both",
       "form": "say \"<caption>\" [detail \"<one to three sentences>\"] [on <role> \"<name>\"]",

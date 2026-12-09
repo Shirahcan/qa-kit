@@ -21,7 +21,16 @@ final class BwlAnalyzer
         $silent = null;
         /** @var list<array{item: string, line: int}> $loops open loops, innermost last (v0.35.0) */
         $loops = [];
+        /** @var array<string, int> $scenes scene id => the line it was first used on (v0.55.0) */
+        $scenes = [];
         foreach ($script->steps as $step) {
+            if ($step->verb === 'scene') {
+                $id = (string) ($step->args['id'] ?? '');
+                if (isset($scenes[$id])) {
+                    $problems[] = new BwlProblem($step->line, "Scene \"{$id}\" already started on line {$scenes[$id]}: each scene id is used once.");
+                }
+                $scenes[$id] ??= $step->line;
+            }
             foreach ($this->loopItemsInExpressions($step->args, $loops) as $item) {
                 $problems[] = new BwlProblem($step->line, "An expression cannot read the loop's item {$item}: save what you need from it first (save x = \"{{$item}.amount}\") and read x.");
             }

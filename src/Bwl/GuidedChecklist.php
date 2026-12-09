@@ -52,22 +52,34 @@ class GuidedChecklist
         }
 
         $items = [];
-        $current = ['person' => $person, 'path' => $path, 'lines' => []];
+        // v0.55.0 (flows): every item carries the scene it belongs to, and a hand-over carries its line for the card.
+        $scene = null;
+        $current = ['person' => $person, 'path' => $path, 'lines' => [], 'scene' => null];
         foreach (array_slice(array_values($steps), $setupCount) as $step) {
             $verb = (string) ($step['verb'] ?? '');
+            if ($verb === 'scene') {
+                if ($current['lines'] !== []) {
+                    $items[] = $current;
+                }
+                $scene = ['id' => (string) ($step['args']['id'] ?? ''), 'title' => (string) ($step['args']['title'] ?? '')];
+                $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => [], 'scene' => $scene];
+
+                continue;
+            }
             if ($verb === 'as') {
                 if ($current['lines'] !== []) {
                     $items[] = $current;
                 }
                 // A new person starts on their own home page until the walk opens one.
-                $current = ['person' => (string) ($step['args']['person'] ?? ''), 'path' => null, 'lines' => []];
+                $current = ['person' => (string) ($step['args']['person'] ?? ''), 'path' => null, 'lines' => [], 'scene' => $scene]
+                    + (isset($step['args']['line']) ? ['handover' => (string) $step['args']['line']] : []);
 
                 continue;
             }
             if ($verb === 'goto') {
                 if ($current['lines'] !== []) {
                     $items[] = $current;
-                    $current = ['person' => $current['person'], 'path' => null, 'lines' => []];
+                    $current = ['person' => $current['person'], 'path' => null, 'lines' => [], 'scene' => $scene];
                 }
                 $current['path'] = (string) ($step['args']['path'] ?? '');
 
@@ -84,8 +96,8 @@ class GuidedChecklist
                 if ($current['lines'] !== []) {
                     $items[] = $current;
                 }
-                $items[] = ['person' => $told, 'path' => null, 'lines' => [self::notification((array) ($step['args'] ?? []))]];
-                $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => []];
+                $items[] = ['person' => $told, 'path' => null, 'lines' => [self::notification((array) ($step['args'] ?? []))], 'scene' => $scene];
+                $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => [], 'scene' => $scene];
 
                 continue;
             }
@@ -194,6 +206,8 @@ class GuidedChecklist
             $verb === 'drag' => self::do("Drag \u{201C}{$name}\u{201D} to \u{201C}".(self::target($a['to'] ?? null)[1] ?? '')."\u{201D}", $target),
             $verb === 'press' => self::do('Press the '.($a['key'] ?? '').' key', null),
             $verb === 'reload' => self::do('Reload the page', null),
+            // v0.55.0 (flows): the person asks the assistant in its own panel.
+            $verb === 'ask' => self::do("Open Porter and ask: \u{201C}".($a['question'] ?? '')."\u{201D}", null),
             $verb === 'wait_for' => isset($a['delay_ms'])
                 ? self::note('Wait about '.max(1, (int) round(((int) $a['delay_ms']) / 1000)).' seconds ('.($a['because'] ?? '').')')
                 : ($target !== null ? self::see("\u{201C}{$name}\u{201D} appears", $target) : self::note('Wait for the page to update')),

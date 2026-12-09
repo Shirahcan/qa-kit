@@ -29,7 +29,13 @@ class QaUnit extends Model
 
     public const LEVEL_ATOMIC = 'atomic';
 
-    public const LEVELS = [self::LEVEL_SUITE, self::LEVEL_FEATURE, self::LEVEL_UNIT, self::LEVEL_ATOMIC];
+    /**
+     * v0.55.0 (Portify plan flow-tester-passes): a tester-facing story (a mini flow or a journey) told in scenes that
+     * re-prove unit checks. It sits beside the tree, not inside it: its checks are linked in qa_flow_dependencies.
+     */
+    public const LEVEL_FLOW = 'flow';
+
+    public const LEVELS = [self::LEVEL_SUITE, self::LEVEL_FEATURE, self::LEVEL_UNIT, self::LEVEL_ATOMIC, self::LEVEL_FLOW];
 
     protected $table = 'qa_units';
 

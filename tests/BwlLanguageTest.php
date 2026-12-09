@@ -239,6 +239,38 @@ expect says \"a short summary of the funds letter\" from saved:note", ['thread']
         $this->assertStringContainsString('{case} is read before anything saved it', $messages[7]);
     }
 
+    /** v0.55.0 (flows): scenes, hand-overs and asking Porter. */
+    public function test_a_story_has_scenes_hand_overs_and_asks_porter(): void
+    {
+        $script = (new BwlAnalyzer)->check(implode("\n", [
+            'save case = 42',
+            'scene upload "Ana uploads her passport"',
+            'hand over to {case}.consultant "Now you are Maya"',
+            'ask porter "What happens next?"',
+            'expect says "the next step"',
+        ]));
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $steps = $script->toArray()['steps'];
+        $this->assertSame(['id' => 'upload', 'title' => 'Ana uploads her passport'], array_intersect_key($steps[1]['args'], ['id' => 1, 'title' => 1]));
+        $this->assertSame('as', $steps[2]['verb'], 'a hand-over runs exactly as an as');
+        $this->assertSame('{case}.consultant', $steps[2]['args']['person']);
+        $this->assertSame('Now you are Maya', $steps[2]['args']['line']);
+        $this->assertSame('What happens next?', $steps[3]['args']['question']);
+
+        $bad = (new BwlAnalyzer)->check(implode("\n", [
+            'scene upload "One"',
+            'scene upload "Two"',
+            'scene Upload "Three"',
+            'ask porter',
+            'hand to {x}',
+        ]));
+        $messages = array_column($bad->toArray()['problems'], 'message');
+        $this->assertStringContainsString('already started on line 1', $messages[0]);
+        $this->assertStringContainsString('lower-case words with dashes', $messages[1]);
+        $this->assertStringContainsString('question in quotes', $messages[2]);
+        $this->assertStringContainsString('hand over to', $messages[3]);
+    }
+
     public function test_a_made_file_is_uploaded_by_its_saved_name_and_set_up_on_a_case(): void
     {
         $script = (new BwlAnalyzer)->check(implode("\n", [
