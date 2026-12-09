@@ -25,7 +25,18 @@ class QaTester extends Model
 
     protected $table = 'qa_testers';
 
-    protected $fillable = ['user_id', 'group', 'added_by'];
+    protected $fillable = ['user_id', 'group', 'added_by', 'audiences'];
+
+    /** v0.55.1 (Portify plan flow-tester-passes): the audiences whose flows a tester takes; null takes them all. */
+    protected $casts = ['audiences' => 'array'];
+
+    /** Whether this tester takes the flows of an audience (none chosen = every audience). */
+    public function takes(string $audience): bool
+    {
+        $mine = array_values(array_filter((array) $this->audiences));
+
+        return $mine === [] || in_array($audience, $mine, true);
+    }
 
     /** The phase a group tests in. */
     public static function phaseOf(string $group): string
