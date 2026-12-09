@@ -354,6 +354,9 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertTrue((new BwlAnalyzer)->check('server simulate event=mail_down to={client} minutes=10', ['client'], 'api')->ok());
         $this->assertTrue((new BwlAnalyzer)->check('server simulate event=mail_restored to={client}', ['client'], 'api')->ok());
         $this->assertFalse((new BwlAnalyzer)->check('server simulate event=mail_down', [], 'api')->ok(), 'an outage needs to=');
+        // v0.54.4: a test applicant's account setup failing is about that address too.
+        $this->assertTrue((new BwlAnalyzer)->check('server simulate event=setup_fails to={applicant}', ['applicant'], 'api')->ok());
+        $this->assertFalse((new BwlAnalyzer)->check('server simulate event=setup_fails', [], 'api')->ok(), 'a setup failure needs to=');
     }
 
     public function test_the_spec_taught_to_the_model_names_every_verb_op_and_expectation(): void
