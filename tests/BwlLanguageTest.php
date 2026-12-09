@@ -239,6 +239,27 @@ expect says \"a short summary of the funds letter\" from saved:note", ['thread']
         $this->assertStringContainsString('{case} is read before anything saved it', $messages[7]);
     }
 
+    /** v0.55.3 (flows): a story does on the screen what a person does on the screen. */
+    public function test_a_story_refuses_server_shortcuts_for_what_a_page_offers(): void
+    {
+        $script = implode("\n", [
+            'save case = 42',
+            'server make file kind=passport as=pp',
+            'server clock by=3d',
+            'server pay case={case}',
+            'server reply to={me} template=x says="Hi"',
+            'server upload file={pp} on={case} slot="Passport"',
+            'call POST /api/v1/cases/{case}/notes content="x"',
+            'call GET /api/v1/cases/{case}',
+        ]);
+        $story = (new BwlAnalyzer)->check($script, ['me'], 'tab', true);
+        $lines = array_column($story->toArray()['problems'], 'line');
+        $this->assertSame([4, 5, 6, 7], $lines, 'make, clock and a GET stay; pay, reply, upload and a POST are refused');
+        $this->assertStringContainsString('"Pay now"', $story->toArray()['problems'][0]['message']);
+
+        $this->assertTrue((new BwlAnalyzer)->check($script, ['me'])->ok(), 'the same lines are fine in a unit walk');
+    }
+
     /** v0.55.0 (flows): scenes, hand-overs and asking Porter. */
     public function test_a_story_has_scenes_hand_overs_and_asks_porter(): void
     {

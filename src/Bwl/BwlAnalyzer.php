@@ -13,7 +13,7 @@ final class BwlAnalyzer
      * @param  list<string>  $given  names the walk starts with (the check's start state, e.g. case, client)
      * @param  'tab'|'api'  $engine
      */
-    public function analyze(BwlScript $script, array $given = [], string $engine = 'tab'): BwlScript
+    public function analyze(BwlScript $script, array $given = [], string $engine = 'tab', bool $story = false): BwlScript
     {
         $known = array_fill_keys($given, true);
         $problems = [];
@@ -279,6 +279,9 @@ final class BwlAnalyzer
         foreach ($loops as $open) {
             $problems[] = new BwlProblem($open['line'], 'This loop is never closed: add end each after its last step.');
         }
+        if ($story) {
+            $problems = [...$problems, ...$this->storyProblems($script)];
+        }
 
         return $script->with($problems);
     }
@@ -350,10 +353,40 @@ final class BwlAnalyzer
         }
     }
 
-    /** One call: parse, then analyze. */
-    public function check(string $source, array $given = [], string $engine = 'tab'): BwlScript
+    /**
+     * One call: parse, then analyze. `$story` (v0.55.3) reads it as a flow's story walk: what a person does on a screen
+     * must be done on the screen.
+     */
+    public function check(string $source, array $given = [], string $engine = 'tab', bool $story = false): BwlScript
     {
-        return $this->analyze((new BwlParser)->parse($source), $given, $engine);
+        return $this->analyze((new BwlParser)->parse($source), $given, $engine, $story);
+    }
+
+    /**
+     * A flow's story walk (Portify plan flow-tester-passes, owner 2026-12-09: "everything [a person] will encounter via
+     * UI (e.g. payment, scheduling, calls, etc) should also be browser steps"). A server shortcut for something a page
+     * offers is refused, naming the browser step to use. Server steps that make the starting data, move time or play
+     * the outside world stay: no person in the story does those on a page.
+     *
+     * @return list<BwlProblem>
+     */
+    private function storyProblems(BwlScript $script): array
+    {
+        $problems = [];
+        foreach ($script->steps as $step) {
+            $why = match (true) {
+                $step->verb === 'server' && ($step->args['op'] ?? '') === 'pay' => 'pay on the test checkout: goto it, click radio "Approved" (or another outcome), then click button "Pay now"',
+                $step->verb === 'server' && ($step->args['op'] ?? '') === 'reply' => 'reply in the Test inbox: click button "Test inbox", open the email, click button "Reply as <them>", type, then "Send reply"',
+                $step->verb === 'server' && ($step->args['op'] ?? '') === 'upload' => 'upload on the page: upload <role> "<name>" = {file}',
+                $step->verb === 'call' && strtoupper((string) ($step->args['method'] ?? 'GET')) !== 'GET' => 'press the page\'s own button (goto the page, then click it) so the tester sees what the person sees',
+                default => null,
+            };
+            if ($why !== null) {
+                $problems[] = new BwlProblem($step->line, 'A story shows what a person does on a screen: '.$why.'. Server steps in a story only make the starting data, move time and play the outside world (or rebuild a scene in its prelude).');
+            }
+        }
+
+        return $problems;
     }
 
     private function namesSomeone(string $who, bool $mayBeAdmins): bool
