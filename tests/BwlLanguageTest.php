@@ -244,6 +244,8 @@ expect says \"a short summary of the funds letter\" from saved:note", ['thread']
     {
         $script = implode("\n", [
             'save case = 42',
+            'server pay case={case}',
+            'scene one "One"',
             'server make file kind=passport as=pp',
             'server clock by=3d',
             'server pay case={case}',
@@ -254,7 +256,7 @@ expect says \"a short summary of the funds letter\" from saved:note", ['thread']
         ]);
         $story = (new BwlAnalyzer)->check($script, ['me'], 'tab', true);
         $lines = array_column($story->toArray()['problems'], 'line');
-        $this->assertSame([4, 5, 6, 7], $lines, 'make, clock and a GET stay; pay, reply, upload and a POST are refused');
+        $this->assertSame([6, 7, 8, 9], $lines, 'setup before the first scene may pay; in a scene make, clock and a GET stay; pay, reply, upload and a POST are refused');
         $this->assertStringContainsString('"Pay now"', $story->toArray()['problems'][0]['message']);
 
         $this->assertTrue((new BwlAnalyzer)->check($script, ['me'])->ok(), 'the same lines are fine in a unit walk');

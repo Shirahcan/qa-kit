@@ -373,7 +373,14 @@ final class BwlAnalyzer
     private function storyProblems(BwlScript $script): array
     {
         $problems = [];
+        $inScene = false;
         foreach ($script->steps as $step) {
+            // Before the first scene is the story's setup (v0.55.4): the data a person starts from, paid for or not,
+            // is made there, and nobody in the story does it on a page.
+            $inScene = $inScene || $step->verb === 'scene';
+            if (! $inScene) {
+                continue;
+            }
             $why = match (true) {
                 $step->verb === 'server' && ($step->args['op'] ?? '') === 'pay' => 'pay on the test checkout: goto it, click radio "Approved" (or another outcome), then click button "Pay now"',
                 $step->verb === 'server' && ($step->args['op'] ?? '') === 'reply' => 'reply in the Test inbox: click button "Test inbox", open the email, click button "Reply as <them>", type, then "Send reply"',
@@ -382,7 +389,7 @@ final class BwlAnalyzer
                 default => null,
             };
             if ($why !== null) {
-                $problems[] = new BwlProblem($step->line, 'A story shows what a person does on a screen: '.$why.'. Server steps in a story only make the starting data, move time and play the outside world (or rebuild a scene in its prelude).');
+                $problems[] = new BwlProblem($step->line, 'A story shows what a person does on a screen: '.$why.'. Inside its scenes, server steps only make data, move time and play the outside world; anything else belongs in the setup before the first scene.');
             }
         }
 
