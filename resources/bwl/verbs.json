@@ -113,9 +113,9 @@
     },
     "scene": {
       "kind": "action", "read_only": true, "engine": "both",
-      "form": "scene <id> \"<title>\"",
+      "form": "scene <id> \"<title>\" [reset]",
       "args": [{"name": "id", "type": "word"}, {"name": "title", "type": "text"}],
-      "says": "Where one scene of a flow's story starts (v0.55.0, flows): a tester-facing story is told in scenes, each named in the flow's file with the unit checks it re-proves. The tester's card shows \"Scene 3 of 9: <title>\", a run records each scene's outcome, and a tester can resume at a scene. Ids are lower-case words with dashes, unique in the walk. Changes nothing on the page."
+      "says": "Where one scene of a flow's story starts (v0.55.0, flows): a tester-facing story is told in scenes, each named in the flow's file with the unit checks it re-proves. The tester's card shows \"Scene 3 of 9: <title>\", a run records each scene's outcome, and a tester can resume at a scene. Ids are lower-case words with dashes, unique in the walk. Changes nothing on the page. A trailing reset (v0.55.5) removes what THIS scene's own server make lines created when the scene ends, so the next scene starts from the same world: use it in a hub mini that shows one feature every way on people made once in the setup, with each reset scene making its own case or conversation. What the page writes onto data made before the scene is not undone."
     },
     "hand": {
       "kind": "action", "read_only": true, "engine": "both",

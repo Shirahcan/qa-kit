@@ -374,18 +374,26 @@ final class BwlAnalyzer
     {
         $problems = [];
         $inScene = false;
+        $silent = false;
         foreach ($script->steps as $step) {
             // Before the first scene is the story's setup (v0.55.4): the data a person starts from, paid for or not,
             // is made there, and nobody in the story does it on a page.
             $inScene = $inScene || $step->verb === 'scene';
-            if (! $inScene) {
+            // A silent part (silently as <person> ... end silently) is ANOTHER party doing their part off screen
+            // (v0.55.5): its calls are theirs, never the viewer's, so they are what a story is for, not a shortcut.
+            if ($step->verb === 'silently') {
+                $silent = true;
+            } elseif ($step->verb === 'end' && ($step->args['what'] ?? '') === 'silently') {
+                $silent = false;
+            }
+            if (! $inScene || $silent) {
                 continue;
             }
             $why = match (true) {
                 $step->verb === 'server' && ($step->args['op'] ?? '') === 'pay' => 'pay on the test checkout: goto it, click radio "Approved" (or another outcome), then click button "Pay now"',
                 $step->verb === 'server' && ($step->args['op'] ?? '') === 'reply' => 'reply in the Test inbox: click button "Test inbox", open the email, click button "Reply as <them>", type, then "Send reply"',
                 $step->verb === 'server' && ($step->args['op'] ?? '') === 'upload' => 'upload on the page: upload <role> "<name>" = {file}',
-                $step->verb === 'call' && strtoupper((string) ($step->args['method'] ?? 'GET')) !== 'GET' => 'press the page\'s own button (goto the page, then click it) so the tester sees what the person sees',
+                $step->verb === 'call' && strtoupper((string) ($step->args['method'] ?? 'GET')) !== 'GET' => 'press the page\'s own button (goto the page, then click it) so the tester sees what the person sees; another party\'s part goes in a silent part (silently as <them> ... end silently)',
                 default => null,
             };
             if ($why !== null) {

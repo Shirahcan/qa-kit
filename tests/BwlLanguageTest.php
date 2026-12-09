@@ -260,6 +260,19 @@ expect says \"a short summary of the funds letter\" from saved:note", ['thread']
         $this->assertStringContainsString('"Pay now"', $story->toArray()['problems'][0]['message']);
 
         $this->assertTrue((new BwlAnalyzer)->check($script, ['me'])->ok(), 'the same lines are fine in a unit walk');
+
+        // v0.55.5: a scene may reset; any other word after its title is refused.
+        $steps = (new BwlParser)->parse("scene one \"One\" reset\nscene two \"Two\"")->steps;
+        $this->assertTrue($steps[0]->args['reset']);
+        $this->assertArrayNotHasKey('reset', $steps[1]->args);
+        $this->assertFalse((new BwlAnalyzer)->check('scene one "One" again')->ok());
+
+        // v0.55.5: another party's part, done off screen in a silent part, is what a story is for.
+        $silent = (new BwlAnalyzer)->check(implode("\n", [
+            'save case = 42', 'save cons = c@qa.portify.test', 'scene one "One"',
+            'silently as {cons}', 'call POST /api/v1/consultant/cases/{case}/notes content="x"', 'end silently',
+        ]), ['me'], 'tab', true);
+        $this->assertSame([], array_column($silent->toArray()['problems'], 'message'));
     }
 
     /** v0.55.0 (flows): scenes, hand-overs and asking Porter. */

@@ -233,7 +233,16 @@ final class BwlParser
             throw new \InvalidArgumentException("A scene id is lower-case words with dashes, not \"{$id}\". The form is: {$form}");
         }
 
-        return ['id' => $id, 'title' => trim($this->quoted($t, 'the scene title', $form))];
+        $title = trim($this->quoted($t, 'the scene title', $form));
+        // v0.55.5 (owner 2026-12-09): `reset` - what this scene's own server make lines create is removed when the scene
+        // ends, so the next scene starts from the same world (a hub mini shows one feature every way, on shared people).
+        if (strtolower((string) ($t[0]['v'] ?? '')) === 'reset' && ! ($t[0]['q'] ?? false)) {
+            array_shift($t);
+
+            return ['id' => $id, 'title' => $title, 'reset' => true];
+        }
+
+        return ['id' => $id, 'title' => $title];
     }
 
     /** `hand over to <person> ["<line>"]`. */
