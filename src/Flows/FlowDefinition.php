@@ -107,8 +107,6 @@ final class FlowDefinition
                 'ux' => array_values(array_map('strval', (array) ($s['ux'] ?? []))),
                 'proves' => $proves,
                 'prelude' => isset($s['prelude']) ? (string) $s['prelude'] : null,
-                // v0.55.5: what this scene makes is removed when it ends (the walk's `scene ... reset` says the same).
-                'reset' => filter_var($s['reset'] ?? false, FILTER_VALIDATE_BOOLEAN),
             ];
         }
         if ($scenes === []) {

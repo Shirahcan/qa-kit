@@ -261,11 +261,8 @@ expect says \"a short summary of the funds letter\" from saved:note", ['thread']
 
         $this->assertTrue((new BwlAnalyzer)->check($script, ['me'])->ok(), 'the same lines are fine in a unit walk');
 
-        // v0.55.5: a scene may reset; any other word after its title is refused.
-        $steps = (new BwlParser)->parse("scene one \"One\" reset\nscene two \"Two\"")->steps;
-        $this->assertTrue($steps[0]->args['reset']);
-        $this->assertArrayNotHasKey('reset', $steps[1]->args);
-        $this->assertFalse((new BwlAnalyzer)->check('scene one "One" again')->ok());
+        // v0.55.6: nothing follows a scene's title (a scene owns its makes without being told).
+        $this->assertFalse((new BwlAnalyzer)->check('scene one "One" reset')->ok());
 
         // v0.55.5: another party's part, done off screen in a silent part, is what a story is for.
         $silent = (new BwlAnalyzer)->check(implode("\n", [
