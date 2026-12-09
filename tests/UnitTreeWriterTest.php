@@ -68,9 +68,16 @@ class UnitTreeWriterTest extends RegisterTestCase
         $this->assertSame(3, $writer->write($this->source($this->units()))->total('unchanged'));
 
         QaCoverage::create(['unit_key' => 'route:POST x#field:email', 'stale' => false]);
+        $heard = [];
+        \Illuminate\Support\Facades\Event::listen(\Shirahcan\QaKit\Events\CoverageWentStale::class, function ($e) use (&$heard) {
+            $heard[] = $e->unitKeys;
+        });
         $changed = $writer->write($this->source($this->units('required|email')));
         $this->assertSame(1, $changed->total('changed'));
         $this->assertTrue(QaCoverage::query()->where('unit_key', 'route:POST x#field:email')->where('phase', 'dev')->first()->stale, 'the code moved since it passed');
+        // v0.55.2: said once, after the write, naming what went stale.
+        $this->assertCount(1, $heard);
+        $this->assertContains('route:POST x#field:email', $heard[0]);
 
         $s = QaScenario::create(['key' => 'S', 'title' => 's', 'status' => 'approved', 'origin' => 'human']);
         $s->revise(['a'], ['b'], null, null, ['route:POST x#refuse:422']);

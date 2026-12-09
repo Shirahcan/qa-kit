@@ -17,11 +17,20 @@ use Shirahcan\QaKit\Models\QaUnit;
  */
 class UnitTreeWriter
 {
+    /** @var list<string> every unit whose coverage this write marked stale (v0.55.2) */
+    private array $staled = [];
+
     public function write(UnitExtractor ...$extractors): WriteReport
     {
         $report = new WriteReport;
+        $this->staled = [];
         foreach ($extractors as $extractor) {
             $this->writeSource($extractor, $report);
+        }
+        // v0.55.2 (Portify plan flow-tester-passes): said once, after every source is committed, so a product can
+        // close the flows built on what changed (and tell their testers).
+        if ($this->staled !== [] && function_exists('event')) {
+            event(new \Shirahcan\QaKit\Events\CoverageWentStale(array_values(array_unique($this->staled))));
         }
 
         return $report;
@@ -84,6 +93,7 @@ class UnitTreeWriter
         // The unit itself and its atomics (by parent link, never LIKE: `_` and `%` occur in route keys).
         $atomics = QaUnit::query()->where('parent_key', $key)->pluck('key')->all();
         QaCoverage::query()->whereIn('unit_key', array_merge([$key], $atomics))->update(['stale' => true]);
+        array_push($this->staled, $key, ...$atomics);
     }
 
     /** @param  list<string>  $keys */
