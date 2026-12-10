@@ -77,9 +77,41 @@ server fetch plan case={case} as=plan
 expect text "Approved"
 BWL);
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
-        $lines = GuidedChecklist::build($script->toArray()['steps'], 2)['items'][0]['lines'];
+        $items = GuidedChecklist::build($script->toArray()['steps'], 2)['items'];
 
-        $this->assertSame(['do', 'see'], array_column($lines, 'kind'));
+        // The page's own request stays off the card; the data read is the server's, in an item of its own.
+        $this->assertSame(['do'], array_column($items[0]['lines'], 'kind'));
+        $this->assertSame('server', $items[1]['kind']);
+        $this->assertSame(['server fetch plan case={case} as=plan'], $items[1]['raws']);
+        $this->assertSame(['see'], array_column($items[2]['lines'], 'kind'));
+    }
+
+    /** Owner 2026-12-10: a clock move and "the client was notified" are done by the server, in order, for the tester. */
+    public function test_what_no_tester_can_do_is_a_server_item_with_its_lines_and_saves(): void
+    {
+        $script = (new BwlParser)->parse(<<<'BWL'
+server make user first_name="Alma" last_name="Alerts" as=client
+as {me}
+goto /consultant/messages
+click button "Send message"
+save note = "x"
+server clock case={case} by=3d
+server fetch msg conv={conv} as=msg
+expect fetch message_notification msg={msg} client_id={client} count=1
+expect not console_errors
+BWL);
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $out = GuidedChecklist::build($script->toArray()['steps'], 3);
+
+        $this->assertSame(['{client}', '{me}'], $out['people'], 'A person the walk makes can be switched to.');
+        $this->assertCount(3, $out['items']);
+        $server = $out['items'][1];
+        $this->assertSame('server', $server['kind']);
+        $this->assertSame(['save note = "x"', 'server clock case={case} by=3d', 'server fetch msg conv={conv} as=msg',
+            'expect fetch message_notification msg={msg} client_id={client} count=1'], $server['raws']);
+        $this->assertSame(["Move the test\u{2019}s clock forward 3d", 'Look up the msg', 'Check there is a message notification (exactly 1)'],
+            array_column($server['lines'], 'text'));
+        $this->assertSame('see', $out['items'][2]['lines'][0]['kind']);
     }
 
     public function test_a_server_call_reads_as_the_page_action_and_background_steps_say_nothing(): void
@@ -91,10 +123,13 @@ call POST /api/v1/messaging/attachments/{att}/add-to-checklist checklist_item_id
 server make create_test_person first_name="Gail" last_name="Guided" as=other
 BWL);
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
-        $lines = GuidedChecklist::build($script->toArray()['steps'], 2)['items'][0]['lines'];
+        $items = GuidedChecklist::build($script->toArray()['steps'], 2)['items'];
 
-        $this->assertCount(1, $lines);
-        $this->assertSame("Do \u{201C}add to checklist\u{201D} on this page", $lines[0]['text']);
+        $this->assertCount(1, $items[0]['lines']);
+        $this->assertSame("Do \u{201C}add to checklist\u{201D} on this page", $items[0]['lines'][0]['text']);
+        // The background step is the server's, said in words (2026-12-10).
+        $this->assertSame('server', $items[1]['kind']);
+        $this->assertSame('Make test data: create test person', $items[1]['lines'][0]['text']);
     }
 
     public function test_a_notification_is_an_item_for_the_person_told_and_the_walk_goes_back_after(): void
@@ -112,11 +147,13 @@ BWL);
         $out = GuidedChecklist::build($script->toArray()['steps'], 3);
 
         $this->assertContains('{admin}', $out['people'], 'the person told can be jumped to');
-        $this->assertSame(['{client}', '{admin}', '{client}'], array_column($out['items'], 'person'));
+        $this->assertSame(['{client}', '{admin}', '{client}', '{client}'], array_column($out['items'], 'person'));
         $this->assertNull($out['items'][1]['path'], 'the admin starts on their own home page');
         $this->assertStringContainsString("a notification about \u{201C}message flagged\u{201D} is there", $out['items'][1]['lines'][0]['text']);
         $this->assertSame('/client/messages', $out['items'][2]['path'], 'back to where the walk was');
-        $this->assertStringContainsString('Every admin gets a notification', $out['items'][2]['lines'][1]['text']);
+        // "Every admin" is nobody a tester can be: the server checks it for them (2026-12-10).
+        $this->assertSame('server', $out['items'][3]['kind']);
+        $this->assertStringContainsString('Check every admin was notified', $out['items'][3]['lines'][0]['text']);
     }
 
     /** v0.55.0 (flows): items carry their scene; a hand-over carries its line; asking Porter is an item line. */

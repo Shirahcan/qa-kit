@@ -21,6 +21,9 @@ class GuidedChecklist
     /** Steps that only set up or read: nothing for a tester to do or see. */
     private const QUIET = ['save', 'look', 'watch', 'console', 'say', 'scenario', 'show', 'for', 'end'];
 
+    /** `server make` operations that make a person (a test user the tester can switch to). */
+    private const PERSON_MAKES = ['user', 'create_test_person', 'person', 'consultant', 'employer', 'admin', 'partner'];
+
     /**
      * @param  list<array<string, mixed>>  $steps  the whole walk, parsed
      * @param  int  $setupCount  how many leading steps the setup ran
@@ -44,6 +47,16 @@ class GuidedChecklist
             if (($step['verb'] ?? null) === 'goto' && $i < $setupCount) {
                 $path = (string) ($step['args']['path'] ?? '');
             }
+            // A person the walk MAKES is someone the tester may need to be (owner 2026-12-10: "the client isn't available
+            // as a user to switch to"), even when the walk itself never acts as them.
+            $mp = (array) ($step['args']['params'] ?? []);
+            if (($step['verb'] ?? null) === 'server' && ($step['args']['op'] ?? null) === 'make'
+                && in_array($mp['operation'] ?? null, self::PERSON_MAKES, true) && isset($mp['as'])) {
+                $ref = '{'.$mp['as'].'}';
+                if (! in_array($ref, $people, true)) {
+                    $people[] = $ref;
+                }
+            }
             // A person told by a notification is someone the tester must be able to jump to (2026-12-08).
             $told = self::notified($step);
             if ($told !== null && $i >= $setupCount && ! in_array($told, $people, true)) {
@@ -52,6 +65,7 @@ class GuidedChecklist
         }
 
         $items = [];
+        $saves = [];
         // v0.55.0 (flows): every item carries the scene it belongs to, and a hand-over carries its line for the card.
         $scene = null;
         $current = ['person' => $person, 'path' => $path, 'lines' => [], 'scene' => null];
@@ -101,6 +115,41 @@ class GuidedChecklist
 
                 continue;
             }
+            /*
+             * WHAT NO TESTER CAN DO, THE SERVER DOES FOR THEM (owner 2026-12-10: "steps that require clock fast-forwards
+             * [must] be doable by the tester ... when a checklist is marked as done, all subsequent steps that can't be
+             * reasonably done by the tester is executed (with proper feedback)"). A stretch of server-only steps (a clock
+             * move, a simulated event, a record check such as "the client was notified") is ONE item of kind `server`,
+             * carrying its lines as written for the product to run, and each in words for the card. A plain `save`
+             * the server can hold rides along with the next server item; one nothing server-side follows is dropped.
+             */
+            if (self::forTheServer($step)) {
+                if (($current['kind'] ?? null) !== 'server') {
+                    if ($current['lines'] !== []) {
+                        $items[] = $current;
+                    }
+                    $current = ['kind' => 'server', 'person' => $current['person'], 'path' => $current['path'], 'lines' => [],
+                        'raws' => $saves, 'scene' => $scene];
+                    $saves = [];
+                }
+                $current['raws'][] = (string) ($step['raw'] ?? '');
+                $current['lines'][] = self::serverLine($step);
+
+                continue;
+            }
+            if (($verb === 'save') && self::serverCanSave($step)) {
+                if (($current['kind'] ?? null) === 'server') {
+                    $current['raws'][] = (string) ($step['raw'] ?? '');
+                } else {
+                    $saves[] = (string) ($step['raw'] ?? '');
+                }
+
+                continue;
+            }
+            if (($current['kind'] ?? null) === 'server') {
+                $items[] = $current;
+                $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => [], 'scene' => $scene];
+            }
             $line = self::line($step);
             if ($line !== null) {
                 $current['lines'][] = self::onScreens($line, $step);
@@ -111,6 +160,62 @@ class GuidedChecklist
         }
 
         return ['items' => $items, 'people' => $people];
+    }
+
+    /** A step only the server can take for a tester: an `engine: server` step that is not a notification someone sees. */
+    private static function forTheServer(array $step): bool
+    {
+        // A `call` is the page action the tester takes themselves ("Do ... on this page"), never the server's.
+        if (($step['engine'] ?? null) !== 'server' || ($step['verb'] ?? null) === 'call' || self::notified($step) !== null) {
+            return false;
+        }
+        // `expect notification to=admins` (nobody in particular) is a server check too; to a person it is their item.
+        return true;
+    }
+
+    /** A `save` the server can make by itself: not a value read off the page, an amount on it, or the last call's answer. */
+    private static function serverCanSave(array $step): bool
+    {
+        $a = (array) ($step['args'] ?? []);
+        $value = (string) ($a['value'] ?? '');
+
+        return ! isset($a['amount']) && ! str_starts_with($value, 'path:') && ! str_starts_with($value, 'response:');
+    }
+
+    /** A server step in words, for the card: what the server does for the tester. */
+    private static function serverLine(array $step): array
+    {
+        $verb = (string) ($step['verb'] ?? '');
+        $a = (array) ($step['args'] ?? []);
+        $p = (array) ($a['params'] ?? []);
+        $words = fn (string $s) => str_replace(['_', '-'], ' ', $s);
+        $not = ! empty($a['negated']);
+        $text = match (true) {
+            $verb === 'server' => match ((string) ($a['op'] ?? '')) {
+                'clock' => isset($p['to']) ? "Move the test\u{2019}s clock forward to {$p['to']}" : "Move the test\u{2019}s clock forward ".($p['by'] ?? ''),
+                'simulate' => "Simulate \u{201C}".$words((string) ($p['event'] ?? $p['what'] ?? 'the event'))."\u{201D}",
+                'pay' => 'Make the test payment'.(isset($p['what']) ? " (\u{201C}".$words((string) $p['what'])."\u{201D})" : ''),
+                'run' => "Run the scheduled task \u{201C}".($p['command'] ?? '')."\u{201D} now",
+                'shift_dates' => "Move the case\u{2019}s dates",
+                'make' => 'Make test data: '.$words((string) ($p['operation'] ?? 'a record')),
+                'fetch' => 'Look up the '.$words((string) ($p['resource'] ?? 'record')),
+                'upload' => 'Upload a test file for someone else in the test',
+                'phone' => 'Reply from the test phone',
+                'reply' => 'Reply to the email from the Test inbox',
+                default => "Do \u{201C}".$words((string) ($a['op'] ?? ''))."\u{201D} on the server",
+            },
+            $verb === 'expect' && ($a['what'] ?? '') === 'fetch' => ($not ? 'Check there is no ' : 'Check there is a ')
+                .$words((string) ($a['name'] ?? 'record')).(isset($p['count']) && ! $not ? ' (exactly '.$p['count'].')' : ''),
+            $verb === 'expect' && ($a['what'] ?? '') === 'email' => ($not ? 'Check no email was sent' : 'Check an email was sent')
+                .(isset($p['template']) ? " (\u{201C}".$words((string) $p['template'])."\u{201D})" : '').(isset($p['to']) ? ' to '.$p['to'] : ''),
+            $verb === 'expect' && ($a['what'] ?? '') === 'notification' => ($not ? 'Check no admin was notified' : 'Check every admin was notified')
+                .(isset($p['event']) ? " about \u{201C}{$p['event']}\u{201D}" : ''),
+            $verb === 'expect' && ($a['what'] ?? '') === 'paid' => $not ? 'Check the payment did not go through' : 'Check the payment went through',
+            $verb === 'expect' => 'Check: '.$words((string) ($a['what'] ?? '')),
+            default => "Do \u{201C}{$verb}\u{201D} on the server",
+        };
+
+        return ['kind' => 'server', 'text' => $text];
     }
 
     /** What each screen size is called on a tester's card. */
