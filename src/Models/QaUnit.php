@@ -35,7 +35,13 @@ class QaUnit extends Model
      */
     public const LEVEL_FLOW = 'flow';
 
-    public const LEVELS = [self::LEVEL_SUITE, self::LEVEL_FEATURE, self::LEVEL_UNIT, self::LEVEL_ATOMIC, self::LEVEL_FLOW];
+    /**
+     * v0.57.0 (Portify plan validation-walks-2026-12-11): a walk written to verify one change, run by its author. Beside
+     * the tree like a flow, and never counted toward a suite's clearance.
+     */
+    public const LEVEL_VALIDATION = 'validation';
+
+    public const LEVELS = [self::LEVEL_SUITE, self::LEVEL_FEATURE, self::LEVEL_UNIT, self::LEVEL_ATOMIC, self::LEVEL_FLOW, self::LEVEL_VALIDATION];
 
     protected $table = 'qa_units';
 
