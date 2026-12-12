@@ -358,6 +358,7 @@ class GuidedChecklist
             'order' => self::see("\u{201C}".($a['first'] ?? '')."\u{201D} comes ".($not ? 'after' : 'before')." \u{201C}".($a['second'] ?? '')."\u{201D}{$in}", null),
             'page_healthy' => self::see($not ? 'The page shows an error' : 'No error screen, and no errors in the browser console (F12, Console)', null),
             'stable' => self::see($not ? 'The page jumps as it loads' : 'Nothing jumps or moves under your cursor', null),
+            'loading' => self::see($not ? 'The page shows nothing while it loads' : 'While it loads, the page shows it is loading (a placeholder or a loading bar), never a blank', null),
             'quick' => self::see(($not ? 'Something takes longer than ' : 'Everything answers within ').($a['seconds'] ?? '').' seconds', null),
             'first_person' => self::see($not ? 'The assistant names itself ("Porter will ...")' : 'The assistant says "I", never "Porter will ..."', null),
             // 2026-12-08: was dropped, so a tester never saw that a notification was expected at all.

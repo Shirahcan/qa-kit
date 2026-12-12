@@ -59,6 +59,9 @@ class BwlExpansionTest extends TestCase
         $this->assertSame(['what' => 'first_person', 'within_target' => ['region', 'Porter']], $this->args('expect first_person in region "Porter"'));
         $this->assertSame(['what' => 'quick', 'seconds' => 2], $this->args('expect quick 2s'));
         $this->assertSame(['what' => 'stable'], $this->args('expect stable'));
+        // v0.58.0 (Portify plan porter-runs-page-checks): the page showed it was loading while it waited for its data.
+        $this->assertSame(['what' => 'loading'], $this->args('expect loading'));
+        $this->assertSame(['what' => 'loading', 'negated' => true], $this->args('expect not loading'));
         $this->assertSame(['what' => 'request', 'method' => 'POST', 'path' => '/pay', 'status' => 200, 'times' => 1],
             $this->args('expect request POST /pay -> 200 times=1'));
     }

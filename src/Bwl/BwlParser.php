@@ -699,7 +699,7 @@ final class BwlParser
             'money' => ['label' => $this->quoted($t, 'the label the amount is beside', $form), 'value' => $this->after($t, '=', 'the amount', $form)]
                 + $this->within($t, $form),
             'paid' => ['params' => $this->params($t, $form)],
-            'contained', 'page_healthy', 'stable' => [],
+            'contained', 'page_healthy', 'stable', 'loading' => [],
             'reachable' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
             'focus' => ['target' => $this->target($t, $form)],
             'a11y', 'first_person' => $this->within($t, $form),
