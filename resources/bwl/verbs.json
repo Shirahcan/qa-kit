@@ -17,7 +17,7 @@
     },
     "click": {
       "kind": "action", "engine": "tab",
-      "form": "click [twice] <role> \"<name>\"",
+      "form": "click [twice] <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]",
       "args": [{"name": "target", "type": "target"}],
       "says": "Click what a person would click: a button, link, tab, menu item or option, found by its role and its visible or accessible name. click twice (v0.51.0) is the impatient person: two quick clicks with no wait between, then the page settles; pair it with expect request POST <path> -> 200 times=1 to prove a double press sends ONE request (one payment, one message)."
     },

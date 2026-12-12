@@ -62,6 +62,10 @@ class BwlExpansionTest extends TestCase
         // v0.58.0 (Portify plan porter-runs-page-checks): the page showed it was loading while it waited for its data.
         $this->assertSame(['what' => 'loading'], $this->args('expect loading'));
         $this->assertSame(['what' => 'loading', 'negated' => true], $this->args('expect not loading'));
+        // v0.59.0: a click inside one container (a case's Messages tab, never the sidebar's Messages link).
+        $this->assertSame(['target' => ['link', 'Messages'], 'within_target' => ['region', 'Case sections']],
+            $this->args('click link "Messages" in region "Case sections"'));
+        $this->assertSame(['target' => ['button', 'Send']], $this->args('click button "Send"'));
         $this->assertSame(['what' => 'request', 'method' => 'POST', 'path' => '/pay', 'status' => 200, 'times' => 1],
             $this->args('expect request POST /pay -> 200 times=1'));
     }

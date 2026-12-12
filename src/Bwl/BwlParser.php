@@ -93,7 +93,9 @@ final class BwlParser
             'ask' => $this->ask($t, $form),
             'goto' => ['path' => $this->path($this->word($t, 'the page path', $form), $form)],
             // v0.51.0: `click twice` is the impatient person (two quick clicks); `type ... slowly` the key-by-key typist.
-            'click' => $this->bare($t, 'twice') + ['target' => $this->target($t, $form)],
+            // v0.59.0: `in "<words>"` / `in <role> "<name>"` clicks inside that container only (a case's Messages tab,
+            // never the sidebar's Messages link that comes first on the page).
+            'click' => $this->bare($t, 'twice') + ['target' => $this->target($t, $form)] + $this->within($t, $form),
             'check', 'uncheck', 'sign' => ['target' => $this->target($t, $form)],
             'wait_for' => $this->waitFor($t, $form),
             'type' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)] + $this->bare($t, 'slowly'),
