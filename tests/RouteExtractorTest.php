@@ -22,6 +22,7 @@ class RouteExtractorTest extends RegisterTestCase
         $router->post('api/v1/cases/{caseId}/messages', [FakeNotesController::class, 'message'])->middleware(['auth']);
         $router->get('api/v1/client/cases', [FakeNotesController::class, 'message']);
         $router->post('api/v1/admin/x', [FakeNotesController::class, 'message']);
+        $router->post('api/v1/client/notes/submit', [FakeNotesController::class, 'message'])->middleware(['auth', 'role:client']);
     }
 
     public function test_each_write_route_yields_its_unit_fields_refusals_and_roles(): void
@@ -45,6 +46,12 @@ class RouteExtractorTest extends RegisterTestCase
             'route:POST api/v1/cases/{caseId}/messages',
             'route:POST api/v1/cases/{caseId}/messages#refuse:422',
             'route:POST api/v1/cases/{caseId}/messages#refuse:404',
+            // It names no record, so it cannot answer "not found": no #refuse:404 (2026-12-13).
+            'route:POST api/v1/client/notes/submit',
+            'route:POST api/v1/client/notes/submit#refuse:422',
+            'route:POST api/v1/client/notes/submit#refuse:403',
+            'route:POST api/v1/client/notes/submit#role:client:allowed',
+            'route:POST api/v1/client/notes/submit#role:consultant:denied',
         ], array_keys($units), 'no GET, no admin route; an open shared route has nothing to deny');
         $this->assertSame('required|string|max:5000', $units[$note.'#field:body']->detail['rules']);
         $this->assertSame('Add a note to a case.', $units[$note]->title, 'the summary is the controller docblock');

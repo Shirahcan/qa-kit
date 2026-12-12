@@ -5,7 +5,7 @@ namespace Shirahcan\QaKit\Extract;
 /**
  * Every write action in the {@see RouteCatalog} as a unit, with its atomic units:
  * - `#field:{name}`: each FormRequest field rule (the rules in detail);
- * - `#refuse:422`, `#refuse:404`, and `#refuse:403` when a middleware can refuse;
+ * - `#refuse:422`; `#refuse:404` when its address names a record (`{id}`); `#refuse:403` when a middleware can refuse;
  * - `#role:{role}:allowed` for the roles it serves, `#role:{role}:denied` for every other configured role (only where a
  *   middleware can actually refuse; a route open to every role has nothing to deny). The config's `superuser_roles`
  *   (a product's global admin) are allowed wherever a `role:` middleware decides.
@@ -31,7 +31,11 @@ class RouteExtractor implements UnitExtractor
                 yield ExtractedUnit::atomic($key, 'field:'.$field, 'field', "Field {$field}: {$rules}", ['rules' => $rules]);
             }
             yield ExtractedUnit::atomic($key, 'refuse:422', 'refusal', 'Refuses an invalid request (422)');
-            yield ExtractedUnit::atomic($key, 'refuse:404', 'refusal', 'Refuses a record that is not there or not theirs (404)');
+            // Only a route whose address names a record can answer "not found" for it. On one that names none
+            // (`POST api/v1/partner/onboarding/submit`) the check could never be run or be true (2026-12-13).
+            if (str_contains($a['uri'], '{')) {
+                yield ExtractedUnit::atomic($key, 'refuse:404', 'refusal', 'Refuses a record that is not there or not theirs (404)');
+            }
 
             if (! $this->catalog->canRefuse($route)) {
                 continue;
