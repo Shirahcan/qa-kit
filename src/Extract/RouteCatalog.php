@@ -132,13 +132,24 @@ class RouteCatalog
         return null;
     }
 
-    /** @return list<string> the roles a route's `role:` middleware names; empty when it names none */
+    /**
+     * @return list<string> the roles a route's `role:` middleware names, plus the roles a named middleware stands for
+     *                      (`routes.middleware_roles`, e.g. a product's `admin` middleware = admins only); empty when none
+     */
     public function allowedRoles(Route $route): array
     {
         $roles = [];
+        // 2026-12-14: a route behind a product's admin-only middleware (no `role:`) read as open to every role, so the
+        // register said a client, consultant, employer and partner were each ALLOWED on admin routes.
+        $named = (array) config('qa-kit.routes.middleware_roles', []);
         foreach ($route->gatherMiddleware() as $m) {
-            if (is_string($m) && str_starts_with($m, 'role:')) {
+            if (! is_string($m)) {
+                continue;
+            }
+            if (str_starts_with($m, 'role:')) {
                 $roles = array_merge($roles, array_map('trim', preg_split('/[,|]/', substr($m, 5)) ?: []));
+            } elseif (isset($named[$m])) {
+                $roles = array_merge($roles, (array) $named[$m]);
             }
         }
 

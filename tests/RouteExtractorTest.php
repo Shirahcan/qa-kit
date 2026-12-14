@@ -70,6 +70,18 @@ class RouteExtractorTest extends RegisterTestCase
         $this->assertNotContains($note.'#role:consultant:denied', $keys);
     }
 
+    /** 2026-12-14: an admin-only middleware that names no role read as open to everyone ("client allowed"). */
+    public function test_a_middleware_that_stands_for_roles_allows_only_those(): void
+    {
+        $route = (new \Illuminate\Routing\Route(['POST'], 'api/v1/cases/{caseId}/lock', fn () => null))->middleware(['auth', 'admin']);
+        $catalog = app(RouteCatalog::class);
+
+        $this->assertSame([], $catalog->allowedRoles($route), 'without the mapping it names no role');
+
+        config()->set('qa-kit.routes.middleware_roles', ['admin' => ['admin']]);
+        $this->assertSame(['admin'], $catalog->allowedRoles($route));
+    }
+
     public function test_an_ignored_prefix_never_reaches_the_catalog(): void
     {
         config()->set('qa-kit.routes.ignore_prefixes', ['api/v1/cases/']);

@@ -12,6 +12,9 @@ return [
         'refusal_middleware' => ['role', 'permission', 'admin'],
         // Roles a `role:` middleware always lets through (a product's global admin): never "denied" by it.
         'superuser_roles' => [],
+        // A middleware (by its exact name) that admits only certain roles without naming them, e.g. a product's
+        // `'admin' => ['admin']`. Its roles are allowed and every other configured role is denied.
+        'middleware_roles' => [],
         // Prefixes no person calls (webhooks, machine callbacks): never in the catalog, even under a shared prefix.
         'ignore_prefixes' => [],
     ],
