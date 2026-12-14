@@ -41,7 +41,9 @@ final class ValidationDefinition
             $fail('key must be lower-case words with dashes, e.g. filed-outside-card-on-prepare');
         }
         $feature = trim((string) ($raw['feature'] ?? ''));
-        if (! preg_match('/^[a-z0-9_]+(\.[a-z0-9_]+)*$/', $feature)) {
+        // A register feature's segments may hold dashes ("cases.client-view.list"): the register names them so, and a
+        // validation of such a feature was refused until v0.59.6.
+        if (! preg_match('/^[a-z0-9_]+(-[a-z0-9_]+)*(\.[a-z0-9_]+(-[a-z0-9_]+)*)*$/', $feature)) {
             $fail('feature must be the register feature it belongs to, e.g. casework.submission');
         }
         $title = trim((string) ($raw['title'] ?? ''));

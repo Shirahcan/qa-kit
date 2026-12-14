@@ -40,12 +40,21 @@ class ValidationDefinitionTest extends TestCase
         $this->assertSame([], ValidationDefinition::fromArray($raw, 'f.yaml')->checks);
     }
 
+    public function test_a_feature_named_with_dashes_is_accepted(): void
+    {
+        $v = ValidationDefinition::fromArray($this->raw(['feature' => 'cases.client-view.list']), 'f.yaml');
+
+        $this->assertSame('validation:cases.client-view.list#filed-outside-card-on-prepare', $v->unitKey());
+    }
+
     /** @return array<string, array{0: array<string, mixed>, 1: string}> */
     public static function refusals(): array
     {
         return [
             'bad key' => [['key' => 'Has Spaces'], 'key must be'],
             'no feature' => [['feature' => ''], 'feature must be'],
+            'feature with a stray dash' => [['feature' => 'cases.-list'], 'feature must be'],
+            'feature with spaces' => [['feature' => 'cases client view'], 'feature must be'],
             'no title' => [['title' => ' '], 'title is required'],
             'unknown audience' => [['audience' => 'robot'], 'audience must be'],
             'no built_by' => [['built_by' => ''], 'built_by is required'],
