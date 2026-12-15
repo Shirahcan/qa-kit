@@ -123,6 +123,16 @@ class GuidedChecklist
              * carrying its lines as written for the product to run, and each in words for the card. A plain `save`
              * the server can hold rides along with the next server item; one nothing server-side follows is dropped.
              */
+            // v0.60.0: a conditional reads, for a tester, as "Only if ...:" and "Otherwise:" before its steps.
+            if ($verb === 'if' || $verb === 'else') {
+                if (($current['kind'] ?? null) === 'server') {
+                    $items[] = $current;
+                    $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => [], 'scene' => $scene];
+                }
+                $current['lines'][] = $verb === 'else' ? self::note('Otherwise, do these instead:') : self::condition((array) ($step['args'] ?? []));
+
+                continue;
+            }
             if (self::forTheServer($step)) {
                 if (($current['kind'] ?? null) !== 'server') {
                     if ($current['lines'] !== []) {
@@ -366,6 +376,21 @@ class GuidedChecklist
             'a11y' => self::see($not ? 'Something has no label' : 'Every button, link, image and field has a name or label', null),
             default => null,
         };
+    }
+
+    /**
+     * An `if` for a tester (v0.60.0): "Only if <what the check would say you see>, do these:". A check only the
+     * automated walk can make (a stored record, a request) reads as "Only if the test finds it so".
+     */
+    private static function condition(array $a): array
+    {
+        $seen = self::expect($a);
+        $words = $seen === null
+            ? 'the test finds it so'
+            : mb_strtolower(mb_substr((string) $seen['text'], 0, 1)).mb_substr((string) $seen['text'], 1);
+        $words = (string) preg_replace(['/^you should not see /i', '/^you should see /'], ['you do not see ', 'you see '], $words);
+
+        return self::note("Only if {$words}, do these:");
     }
 
     /**

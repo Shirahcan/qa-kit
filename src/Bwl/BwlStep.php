@@ -20,7 +20,8 @@ final class BwlStep
     /** Where it runs: tab, server or both (an expectation reads its own engine). */
     public function engine(): string
     {
-        if ($this->verb === 'expect') {
+        // v0.60.0: an `if` runs where its check runs (a page check in the tab, a fetch or an email on the server).
+        if ($this->verb === 'expect' || $this->verb === 'if') {
             return (string) (Bwl::expectations()[$this->args['what'] ?? '']['engine'] ?? 'both');
         }
         // v0.51.0: a money figure is read off the page.

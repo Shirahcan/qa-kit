@@ -21,6 +21,8 @@ final class BwlAnalyzer
         $silent = null;
         /** @var list<array{item: string, line: int}> $loops open loops, innermost last (v0.35.0) */
         $loops = [];
+        /** @var list<array{line: int, else: bool, loops: int}> $ifs open ifs, innermost last (v0.60.0) */
+        $ifs = [];
         /** @var array<string, int> $scenes scene id => the line it was first used on (v0.55.0) */
         $scenes = [];
         foreach ($script->steps as $step) {
@@ -69,6 +71,28 @@ final class BwlAnalyzer
                     }
                 }
             }
+            // A conditional (v0.60.0): if ... [else ...] end if, one else at most, closed before the loop around it.
+            if ($step->verb === 'if') {
+                $ifs[] = ['line' => $step->line, 'else' => false, 'loops' => count($loops)];
+            } elseif ($step->verb === 'else') {
+                $top = array_key_last($ifs);
+                if ($top === null) {
+                    $problems[] = new BwlProblem($step->line, 'else with no if before it.');
+                } elseif ($ifs[$top]['else']) {
+                    $problems[] = new BwlProblem($step->line, "The if on line {$ifs[$top]['line']} already has an else: one else per if.");
+                } else {
+                    $ifs[$top]['else'] = true;
+                }
+            } elseif ($step->verb === 'end' && ($step->args['what'] ?? '') === 'if') {
+                $open = array_pop($ifs);
+                if ($open === null) {
+                    $problems[] = new BwlProblem($step->line, 'end if with no if before it.');
+                } elseif ($open['loops'] !== count($loops)) {
+                    $problems[] = new BwlProblem($step->line, "The if on line {$open['line']} and a loop cross: close the inner one first.");
+                }
+            } elseif ($step->verb === 'end' && ($step->args['what'] ?? '') === 'each' && $ifs !== [] && end($ifs)['loops'] > count($loops)) {
+                $problems[] = new BwlProblem($step->line, 'The if on line '.end($ifs)['line'].' opened inside this loop is still open: end if before end each.');
+            }
             if ($step->verb === 'save') {
                 $known[$step->args['name']] = true;
             }
@@ -78,7 +102,7 @@ final class BwlAnalyzer
                 // `as guest`: nobody signed in, the way a payer with no account opens their link (v0.10.10).
                 $step->verb === 'as' && ($step->args['person'] ?? '') === 'guest' => null,
                 $step->verb === 'as' => [(string) ($step->args['person'] ?? ''), false],
-                $step->verb === 'expect' && in_array($step->args['what'] ?? null, ['email', 'notification'], true)
+                in_array($step->verb, ['expect', 'if'], true) && in_array($step->args['what'] ?? null, ['email', 'notification'], true)
                     => [(string) ($step->args['params']['to'] ?? ''), true],
                 $step->verb === 'show' => [(string) ($step->args['params']['to'] ?? ''), true],
                 $step->verb === 'silently' => [(string) ($step->args['person'] ?? ''), false],
@@ -231,14 +255,15 @@ final class BwlAnalyzer
                     $problems[] = new BwlProblem($step->line, 'end silently with no silently as before it.');
                 }
                 $silent = null;
-            } elseif ($silent !== null && ! in_array($step->verb, [...Bwl::SILENT_VERBS, 'for', 'end'], true)
-                && ! ($step->verb === 'expect' && in_array($step->args['what'] ?? null, Bwl::SILENT_EXPECTS, true))) {
+            } elseif ($silent !== null && ! in_array($step->verb, [...Bwl::SILENT_VERBS, 'for', 'end', 'else'], true)
+                && ! (in_array($step->verb, ['expect', 'if'], true) && in_array($step->args['what'] ?? null, Bwl::SILENT_EXPECTS, true))) {
                 // Built from the constants, so the message never names a form the parser refuses (2026-12-06: it still said
                 // "record" and "no_email", both refused since v0.41.0).
                 $problems[] = new BwlProblem($step->line, "\"{$step->verb}\" cannot run in a silent part (line {$silent}): only "
                     .implode(', ', Bwl::SILENT_VERBS).' and expect '.implode(' / ', Bwl::SILENT_EXPECTS).' (expect not ... for any of them). End it first (end silently).');
             }
-            if ($step->verb === 'expect') {
+            // An if's check is an expect's check (v0.60.0): the same rules hold for what it names.
+            if ($step->verb === 'expect' || $step->verb === 'if') {
                 $this->expectProblems($step, $problems);
             }
             if ($step->verb === 'show' && (empty($step->args['params']['to']) || empty($step->args['params']['template']))) {
@@ -275,6 +300,9 @@ final class BwlAnalyzer
         }
         if ($silent !== null) {
             $problems[] = new BwlProblem($silent, 'This silent part is never closed: add end silently after its last request, or the walk is invalid.');
+        }
+        foreach ($ifs as $open) {
+            $problems[] = new BwlProblem($open['line'], 'This if is never closed: add end if after its last step.');
         }
         foreach ($loops as $open) {
             $problems[] = new BwlProblem($open['line'], 'This loop is never closed: add end each after its last step.');

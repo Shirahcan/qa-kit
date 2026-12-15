@@ -199,6 +199,7 @@ class QaWalk extends Model
 
             return;
         }
+        $this->branch($step, $idx, (array) $evidence);
         $this->save();
         if ($this->cursor >= count((array) $this->steps)) {
             if (is_array(((array) $this->saved)[self::GUIDE] ?? null)) {
@@ -208,6 +209,35 @@ class QaWalk extends Model
             }
             $this->finish();
         }
+    }
+
+    /**
+     * A conditional (v0.60.0, owner 2026-12-15): an `if` whose check did not hold goes past its `else` (or `end if`);
+     * an `else` reached by walking (its `if` held) goes past its `end if`. Every step passed over is logged `skipped`
+     * with the reason, so the run shows each line of the walk. ONE place, so every engine branches the same way.
+     *
+     * @param  array<string, mixed>  $step
+     * @param  array<string, mixed>  $evidence
+     */
+    private function branch(array $step, int $idx, array $evidence): void
+    {
+        $steps = array_values((array) $this->steps);
+        $verb = (string) ($step['verb'] ?? '');
+        if ($verb === 'if' && ($evidence['condition'] ?? true) === false) {
+            $to = \Shirahcan\QaKit\Bwl\BwlBlocks::whenFalse($steps, $idx);
+            $why = "Not taken: the if on line {$step['line']} did not hold.";
+        } elseif ($verb === 'else') {
+            $to = \Shirahcan\QaKit\Bwl\BwlBlocks::afterElse($steps, $idx);
+            $why = "Not taken: the if before line {$step['line']} held, so its else was passed over.";
+        } else {
+            return;
+        }
+        for ($i = $idx + 1; $i < $to; $i++) {
+            QaWalkStep::query()->updateOrCreate(['walk_id' => $this->id, 'idx' => $i],
+                ['line' => (int) ($steps[$i]['line'] ?? 0), 'verb' => (string) ($steps[$i]['verb'] ?? ''), 'status' => QaWalkStep::SKIPPED,
+                    'evidence' => ['why' => $why], 'error' => null, 'at' => now()]);
+        }
+        $this->cursor = $to;
     }
 
     /**

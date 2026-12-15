@@ -64,10 +64,11 @@ final class BwlParser
         [$text, $viewports] = $this->viewports($raw);
         $on = $viewports === null ? [] : ['viewports' => $viewports];
         // v0.47.0: `expect [not] value {= expr }` takes the rest of the line as written (words would split it).
-        if (preg_match('/^expect\s+(not\s+)?value(?:\s+(.*))?$/is', $text, $m) === 1) {
-            $args = ['what' => 'value'] + (($m[1] ?? '') !== '' ? ['negated' => true] : []) + ['expression' => $this->valueExpression((string) ($m[2] ?? ''))];
+        // v0.60.0: `if [not] value {= expr }` the same way.
+        if (preg_match('/^(expect|if)\s+(not\s+)?value(?:\s+(.*))?$/is', $text, $m) === 1) {
+            $args = ['what' => 'value'] + (($m[2] ?? '') !== '' ? ['negated' => true] : []) + ['expression' => $this->valueExpression((string) ($m[3] ?? ''))];
 
-            return new BwlStep($line, 'expect', self::compiled($args + $on), $raw);
+            return new BwlStep($line, strtolower($m[1]), self::compiled($args + $on), $raw);
         }
         $t = $this->tokens($text);
         $verb = strtolower((string) array_shift($t)['v']);
@@ -110,6 +111,9 @@ final class BwlParser
             'call' => $this->call($t, $form),
             'server' => $this->server($t, $form),
             'expect' => $this->expect($t),
+            // v0.60.0 (owner 2026-12-15): `if <expect body>` holds the same args as that expect; `else` none.
+            'if' => $this->expect($t),
+            'else' => [],
             // Read verbs (v0.16.0, Porter work sessions): they change nothing.
             'look' => $this->within($t, $form),
             'watch' => $this->watch($t, $form),
@@ -281,8 +285,8 @@ final class BwlParser
     /** `end silently`: only a silent part is ended. */
     private function ended(array &$t, string $form): string
     {
-        $what = strtolower($this->word($t, 'what ends (silently or each)', $form));
-        if (! in_array($what, ['silently', 'each'], true)) {
+        $what = strtolower($this->word($t, 'what ends (silently, each or if)', $form));
+        if (! in_array($what, ['silently', 'each', 'if'], true)) {
             throw new \InvalidArgumentException("\"end {$what}\" ends nothing. The form is: {$form}");
         }
 

@@ -149,9 +149,21 @@
     },
     "end": {
       "kind": "action", "read_only": true, "engine": "server",
-      "form": "end silently | end each",
+      "form": "end silently | end each | end if",
       "args": [{"name": "what", "type": "word"}],
-      "says": "Closes what is open: end silently closes the silent part (the walk is back to the person it was acting as before silently as); end each closes the loop opened by for each."
+      "says": "Closes what is open: end silently closes the silent part (the walk is back to the person it was acting as before silently as); end each closes the loop opened by for each; end if closes the block opened by if."
+    },
+    "if": {
+      "kind": "action", "read_only": true, "engine": "both",
+      "form": "if [not] <what> ... (the body of any expect)",
+      "args": [{"name": "what", "type": "expectation"}],
+      "says": "Runs the steps up to else (or end if) ONLY when the check holds right now, and the steps after else only when it does not (v0.60.0, owner 2026-12-15). The check is written exactly as after expect (if visible menuitem \"Preview\", if not text \"No documents yet\", if fetch ...), looked at once with no waiting, and never fails the walk. Use it for a state the walk cannot know in advance: a menu that may already be open, a kebab that goes away once its last action is gone, a banner shown only on some days. Never use it to step around something that should be there: that is an expect. Steps not taken are logged as skipped with the reason. Blocks may nest, and may sit inside a loop."
+    },
+    "else": {
+      "kind": "action", "read_only": true, "engine": "server",
+      "form": "else",
+      "args": [],
+      "says": "Inside an if: the steps from here to end if run only when the if's check did not hold. At most one else per if."
     },
     "for": {
       "kind": "action", "read_only": true, "engine": "server",
