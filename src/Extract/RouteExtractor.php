@@ -43,7 +43,17 @@ class RouteExtractor implements UnitExtractor
             yield ExtractedUnit::atomic($key, 'refuse:403', 'refusal', 'Refuses someone not allowed (403)');
             $allowed = $this->catalog->allowedRoles($route) ?: ($a['group'] === 'shared' ? $roles : [$a['group']]);
             // A product's global admin passes every role check (Portify's CheckRole): never "denied" by a role middleware.
-            if ($this->catalog->allowedRoles($route) !== []) {
+            // Except where the route needs the caller to BE that role's account (config `superuser_except`, URI prefixes):
+            // Portify's partner routes act on the caller's own partner account, which an admin does not have, so the
+            // admin passes the role check and is still refused (2026-12-14: "role:admin:allowed" on partner threads).
+            $excepted = false;
+            foreach ((array) config('qa-kit.routes.superuser_except', []) as $prefix) {
+                if (is_string($prefix) && $prefix !== '' && str_starts_with(ltrim($a['uri'], '/'), ltrim($prefix, '/'))) {
+                    $excepted = true;
+                    break;
+                }
+            }
+            if ($this->catalog->allowedRoles($route) !== [] && ! $excepted) {
                 $allowed = array_values(array_unique([...$allowed, ...(array) config('qa-kit.routes.superuser_roles', [])]));
             }
             foreach ($roles as $role) {

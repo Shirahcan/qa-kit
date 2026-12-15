@@ -70,6 +70,21 @@ class RouteExtractorTest extends RegisterTestCase
         $this->assertNotContains($note.'#role:consultant:denied', $keys);
     }
 
+    /** 2026-12-14: Portify's partner routes act on the caller's own partner account, so an admin is refused there. */
+    public function test_a_superuser_is_denied_where_the_route_needs_their_own_account(): void
+    {
+        config()->set('qa-kit.routes.superuser_roles', ['consultant']);
+        config()->set('qa-kit.routes.superuser_except', ['api/v1/client/']);
+        $keys = [];
+        foreach (app(RouteExtractor::class)->extract() as $u) {
+            $keys[] = $u->key;
+        }
+        $note = 'route:POST api/v1/client/cases/{caseId}/notes';
+
+        $this->assertContains($note.'#role:consultant:denied', $keys);
+        $this->assertNotContains($note.'#role:consultant:allowed', $keys);
+    }
+
     /** 2026-12-14: an admin-only middleware that names no role read as open to everyone ("client allowed"). */
     public function test_a_middleware_that_stands_for_roles_allows_only_those(): void
     {

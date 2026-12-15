@@ -12,6 +12,9 @@ return [
         'refusal_middleware' => ['role', 'permission', 'admin'],
         // Roles a `role:` middleware always lets through (a product's global admin): never "denied" by it.
         'superuser_roles' => [],
+        // URI prefixes where that pass does not hold: the route acts on the caller's OWN account of the role (a partner
+        // route reading the caller's partner record), so a superuser is refused there and the register says so.
+        'superuser_except' => [],
         // A middleware (by its exact name) that admits only certain roles without naming them, e.g. a product's
         // `'admin' => ['admin']`. Its roles are allowed and every other configured role is denied.
         'middleware_roles' => [],
