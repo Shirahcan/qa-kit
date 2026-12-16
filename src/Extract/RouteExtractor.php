@@ -25,7 +25,10 @@ class RouteExtractor implements UnitExtractor
         foreach ($this->catalog->all() as $a) {
             $key = 'route:'.$a['method'].' '.$a['uri'];
             $route = $a['route'];
-            yield ExtractedUnit::unit($key, 'route', $a['summary'], ['method' => $a['method'], 'uri' => $a['uri'], 'name' => $a['name'], 'group' => $a['group']]);
+            // ⚠ A route with no name of its own gets a RANDOM one each time routes are cached (`generated::P0Dep...`), so
+            // keeping it made every deploy "change" every unnamed route and staled its passes: testers lost real
+            // progress with nothing changed (Portify 2026-12-16, notes 100% -> 70%). Only a name someone gave counts.
+            yield ExtractedUnit::unit($key, 'route', $a['summary'], ['method' => $a['method'], 'uri' => $a['uri'], 'name' => self::givenName($a['name']), 'group' => $a['group']]);
 
             foreach ($this->catalog->fields($route) as $field => $rules) {
                 yield ExtractedUnit::atomic($key, 'field:'.$field, 'field', "Field {$field}: {$rules}", ['rules' => $rules]);
@@ -62,5 +65,11 @@ class RouteExtractor implements UnitExtractor
                     ucfirst($role).($ok ? ' may do it' : ' is refused'));
             }
         }
+    }
+
+    /** The route's own name, or null when Laravel made one up (`generated::...`, new on every route cache). */
+    public static function givenName(?string $name): ?string
+    {
+        return $name === null || $name === '' || str_starts_with($name, 'generated::') ? null : $name;
     }
 }

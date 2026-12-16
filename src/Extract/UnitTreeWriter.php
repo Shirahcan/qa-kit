@@ -67,7 +67,10 @@ class UnitTreeWriter
                 }
                 $restored = $row->retired_at !== null;
                 // A row written before v0.6.2 carries title + detail: it is unchanged if its detail is the same under its OLD title.
-                $changed = $row->fingerprint !== $fingerprint && $row->fingerprint !== $u->legacyFingerprint((string) $row->title);
+                $changed = $row->fingerprint !== $fingerprint && $row->fingerprint !== $u->legacyFingerprint((string) $row->title)
+                    // A route that only lost its made-up `generated::` name has not changed (v0.60.4): the switch to
+                    // ignoring those names must not stale every unnamed route's passes one last time.
+                    && ! self::onlyGeneratedNameDiffers((array) $row->detail, (array) $u->detail);
                 // An admin's words and place win over the code's (v0.7.0).
                 foreach ((array) $row->edited_fields as $field) {
                     unset($attrs[$field]);
@@ -86,6 +89,18 @@ class UnitTreeWriter
             }
             $this->flagScenarios($gone->pluck('key')->all());
         });
+    }
+
+    /** True when two route details differ only in a name Laravel made up (`generated::...`). */
+    public static function onlyGeneratedNameDiffers(array $old, array $new): bool
+    {
+        if (! array_key_exists('name', $old) || ! array_key_exists('name', $new)) {
+            return false;
+        }
+        $old['name'] = RouteExtractor::givenName(is_string($old['name']) ? $old['name'] : null);
+        $new['name'] = RouteExtractor::givenName(is_string($new['name']) ? $new['name'] : null);
+
+        return $old == $new;
     }
 
     private function markStale(string $key): void
