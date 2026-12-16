@@ -383,6 +383,7 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
 
         $this->assertTrue($ok('server call_now meeting={meeting}'));
         $this->assertTrue($ok('server call_now meeting={meeting} in=5'));
+        $this->assertTrue($analyzer->check("server call_now case={case} as=call\ngoto /consultant/calendar/{call}/room", ['case'], 'api')->ok(), 'the case\'s call, booked if it is not yet, saved as {call}');
         $this->assertFalse($ok('server call_now'), 'which call');
         $this->assertFalse($ok('server call_now meeting={meeting} in=90'), 'too far ahead');
 

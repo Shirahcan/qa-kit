@@ -233,10 +233,13 @@ final class BwlAnalyzer
                     // v0.62.0: a test call's room opens now (the host reschedules it a couple of minutes ahead).
                     $p = $step->args['params'];
                     $in = (string) ($p['in'] ?? '2');
-                    if (empty($p['meeting'])) {
-                        $problems[] = new BwlProblem($step->line, 'Say which call: server call_now meeting={first_call}');
+                    if (empty($p['meeting']) && empty($p['case'])) {
+                        $problems[] = new BwlProblem($step->line, 'Say which call: server call_now case={case} as=call (books the case\'s call if it is not yet) or meeting={meeting}');
                     } elseif (preg_match('/^\d+$/', $in) !== 1 || (int) $in < 1 || (int) $in > 30) {
-                        $problems[] = new BwlProblem($step->line, 'Say how soon it starts, 1 to 30 minutes: server call_now meeting={first_call} in=2');
+                        $problems[] = new BwlProblem($step->line, 'Say how soon it starts, 1 to 30 minutes: server call_now case={case} as=call in=2');
+                    }
+                    if (! empty($p['as'])) {
+                        $known[$p['as']] = true;
                     }
                 } elseif ($op === 'reply') {
                     // v0.42.0: a test person replies to an email they were sent; the email is found by its address and template.
