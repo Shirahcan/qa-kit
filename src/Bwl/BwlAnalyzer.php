@@ -229,6 +229,15 @@ final class BwlAnalyzer
                     } elseif ($type === 'transcript' && empty($p['script']) && empty($p['lines'])) {
                         $problems[] = new BwlProblem($step->line, 'Say what was said: script=consultation (short-call, document-review) or lines="Host: Hello | Guest: Hi"');
                     }
+                } elseif ($op === 'call_now') {
+                    // v0.62.0: a test call's room opens now (the host reschedules it a couple of minutes ahead).
+                    $p = $step->args['params'];
+                    $in = (string) ($p['in'] ?? '2');
+                    if (empty($p['meeting'])) {
+                        $problems[] = new BwlProblem($step->line, 'Say which call: server call_now meeting={first_call}');
+                    } elseif (preg_match('/^\d+$/', $in) !== 1 || (int) $in < 1 || (int) $in > 30) {
+                        $problems[] = new BwlProblem($step->line, 'Say how soon it starts, 1 to 30 minutes: server call_now meeting={first_call} in=2');
+                    }
                 } elseif ($op === 'reply') {
                     // v0.42.0: a test person replies to an email they were sent; the email is found by its address and template.
                     $p = $step->args['params'];
