@@ -137,9 +137,15 @@
     },
     "highlight": {
       "kind": "action", "read_only": true, "engine": "tab",
-      "form": "highlight <role> \"<name>\" | highlight all <role> [\"<words in their names>\"]  [in \"<words of a banner, card or section>\" | in <role> \"<name>\"] [kind=ring|flash|breathe|spotlight] [for=<seconds>s]",
+      "form": "highlight <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"] [kind=ring|flash|breathe|spotlight] [for=<seconds>s]  |  highlight all [kind=...] [for=...] / pick <role> \"<name>\" [in ...] / ... / end highlight",
       "args": [{"name": "target", "type": "target"}],
-      "says": "Draws attention to one element on the page, for a demo or a walk someone watches (v0.66.0, owner 2026-12-18): any role a walk can name (a button, a text box, a select or its option, a menu item, a heading, a section or region, a row, plain text). kind is how: ring (the default, a steady outline), flash (three quick blinks), breathe (a slow pulse) or spotlight (the page dims around it). for is how long, 0.2 to 10 seconds (1.5 s by default). Changes nothing; fails only when the element is not on the page. Every click, type and choose already rings its target for a moment first; highlight is for pointing at something the walk does not act on (a total, a new status, the field that just filled in). Inside while it runs alongside the steps that follow. highlight all <role> [\"<words>\"] (v0.66.1) rings EVERY element of that role whose name holds the words, at once (every \"Remove\" button in a list, every required field); with no words, every one of that role, so scope it with in (every button on one card). It fails only when none is on the page."
+      "says": "Draws attention to one element on the page, for a demo or a walk someone watches (v0.66.0, owner 2026-12-18): any role a walk can name (a button, a text box, a select or its option, a menu item, a heading, a section or region, a row, plain text). kind is how: ring (the default, a steady outline), flash (three quick blinks), breathe (a slow pulse) or spotlight (the page dims around it). for is how long, 0.2 to 10 seconds (1.5 s by default). Changes nothing; fails only when the element is not on the page. Every click, type and choose already rings its target for a moment first; highlight is for pointing at something the walk does not act on (a total, a new status, the field that just filled in). Inside while it runs alongside the steps that follow. highlight all (v0.67.0) rings SEVERAL elements at once: it opens a block, each element on its own pick line in a target's full form (pick button \"Remove\" in \"Documents\", pick textbox \"Amount\"), closed by end highlight; kind and for go on the highlight all line and apply to every pick. It fails when none of the picks is on the page, and names the ones that are missing. while highlight all ... works the same: its picks and end highlight first, then the steps that run alongside, then end while."
+    },
+    "pick": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "pick <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"]",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "One element of a highlight all block (v0.67.0), named exactly as a click would name it. Only inside highlight all ... end highlight; on its own it means nothing."
     },
     "while": {
       "kind": "action", "read_only": true, "engine": "tab",
@@ -161,9 +167,9 @@
     },
     "end": {
       "kind": "action", "read_only": true, "engine": "server",
-      "form": "end silently | end each | end if | end while",
+      "form": "end silently | end each | end if | end while | end highlight",
       "args": [{"name": "what", "type": "word"}],
-      "says": "Closes what is open: end silently closes the silent part (the walk is back to the person it was acting as before silently as); end each closes the loop opened by for each; end if closes the block opened by if; end while waits for the op of the while that opened the block (its narration or its ring) to finish."
+      "says": "Closes what is open: end silently closes the silent part (the walk is back to the person it was acting as before silently as); end each closes the loop opened by for each; end if closes the block opened by if; end while waits for the op of the while that opened the block (its narration or its ring) to finish; end highlight closes the pick list of a highlight all."
     },
     "if": {
       "kind": "action", "read_only": true, "engine": "both",

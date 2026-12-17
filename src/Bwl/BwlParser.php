@@ -29,7 +29,88 @@ final class BwlParser
             }
         }
 
-        return new BwlScript($steps, $problems);
+        return new BwlScript($this->foldHighlightBlocks($steps, $problems), $problems);
+    }
+
+    /**
+     * `highlight all [kind=...] [for=...]` / `pick <target> [in ...]` ... / `end highlight` (v0.67.0, owner 2026-12-18:
+     * "each target keeps its form including all optional props e.g. in") becomes ONE highlight step that rings every
+     * pick at once. The header may also be a while's op (`while highlight all ...`): its picks and end highlight come
+     * first, then the steps that run alongside, then end while.
+     *
+     * @param  list<BwlStep>  $steps
+     * @param  list<BwlProblem>  $problems
+     * @return list<BwlStep>
+     */
+    private function foldHighlightBlocks(array $steps, array &$problems): array
+    {
+        $out = [];
+        $open = null;
+        foreach ($steps as $step) {
+            $isHeader = ($step->verb === 'highlight' && ($step->args['block'] ?? false) === true)
+                || ($step->verb === 'while' && ($step->args['op']['verb'] ?? null) === 'highlight' && ($step->args['op']['args']['block'] ?? false) === true);
+            if ($open !== null) {
+                if ($step->verb === 'pick') {
+                    $open['picks'][] = $step->args;
+                    $open['raw'][] = $step->raw;
+
+                    continue;
+                }
+                if ($step->verb === 'end' && ($step->args['what'] ?? null) === 'highlight') {
+                    $out[] = $this->closedHighlight($open, $problems);
+                    $open = null;
+
+                    continue;
+                }
+                $problems[] = new BwlProblem($step->line, "Only pick lines belong in the highlight all block opened on line {$open['step']->line}: close it with end highlight first.");
+                $out[] = $this->closedHighlight($open, $problems);
+                $open = null;
+            }
+            if ($isHeader) {
+                $open = ['step' => $step, 'picks' => [], 'raw' => [$step->raw]];
+
+                continue;
+            }
+            if ($step->verb === 'pick') {
+                $problems[] = new BwlProblem($step->line, 'pick names one element of a highlight all block: open it with highlight all first.');
+
+                continue;
+            }
+            if ($step->verb === 'end' && ($step->args['what'] ?? null) === 'highlight') {
+                $problems[] = new BwlProblem($step->line, 'end highlight with no highlight all before it.');
+
+                continue;
+            }
+            $out[] = $step;
+        }
+        if ($open !== null) {
+            $problems[] = new BwlProblem($open['step']->line, 'This highlight all block is never closed: add end highlight after its last pick.');
+            $out[] = $this->closedHighlight($open, $problems);
+        }
+
+        return $out;
+    }
+
+    /** One step that rings every pick (`targets`), keeping the header's line, kind and length. */
+    private function closedHighlight(array $open, array &$problems): BwlStep
+    {
+        /** @var BwlStep $head */
+        $head = $open['step'];
+        if ($open['picks'] === []) {
+            $problems[] = new BwlProblem($head->line, 'This highlight all names nothing: list each element on its own line, pick button "..." (in ... as usual).');
+        }
+        $raw = implode("\n", $open['raw'])."\nend highlight";
+        if ($head->verb === 'while') {
+            $args = $head->args;
+            unset($args['op']['args']['block']);
+            $args['op']['args'] += ['all' => true, 'targets' => $open['picks']];
+
+            return new BwlStep($head->line, 'while', $args, $raw);
+        }
+        $args = $head->args;
+        unset($args['block']);
+
+        return new BwlStep($head->line, 'highlight', $args + ['all' => true, 'targets' => $open['picks']], $raw);
     }
 
     /**
@@ -140,6 +221,8 @@ final class BwlParser
             'console' => [],
             'say' => $this->say($t, $form),
             'highlight' => $this->highlightWhat($t, $form) + $this->within($t, $form) + $this->highlightHow($t, $form),
+            // v0.67.0: one element of a `highlight all` block, in a target's full form.
+            'pick' => ['target' => $this->target($t, $form)] + $this->within($t, $form),
             'scenario' => $this->scenario($t, $form),
             // 2026-12-04: a demo shows another party's result: the page again, and the email they were sent.
             'reload' => [],
@@ -313,11 +396,10 @@ final class BwlParser
     public const HIGHLIGHT_KINDS = ['ring', 'flash', 'breathe', 'spotlight'];
 
     /**
-     * What a highlight points at: one element (`<role> "<name>"`), or `all <role> ["<name>"]` for every element of that
-     * role whose name holds those words (v0.66.1, owner 2026-12-18), all of them when no name is given (scope it with
-     * `in ...`: every button on one card).
+     * What a highlight points at: one element (`<role> "<name>"`), or `all` opening a block of `pick` lines closed by
+     * `end highlight` (v0.67.0, owner 2026-12-18), folded into one step by {@see foldHighlightBlocks}.
      *
-     * @return array{target: array{0: string, 1: string}, all?: true}
+     * @return array{target: array{0: string, 1: string}}|array{block: true}
      */
     private function highlightWhat(array &$t, string $form): array
     {
@@ -325,13 +407,11 @@ final class BwlParser
             return ['target' => $this->target($t, $form)];
         }
         array_shift($t);
-        $role = strtolower($this->word($t, 'the role to highlight every one of', $form));
-        if (! in_array($role, Bwl::roles(), true)) {
-            throw new \InvalidArgumentException("\"{$role}\" is not something a page shows. Use one of: ".implode(', ', Bwl::roles()).'.');
+        if ($t !== [] && ! $t[0]['q'] && preg_match('/^(kind|for)=/i', $t[0]['v']) !== 1) {
+            throw new \InvalidArgumentException('highlight all opens a block: name each element on its own line, then close it. highlight all [kind=...] [for=...] / pick button "Remove" in "Documents" / pick textbox "Amount" / end highlight.');
         }
-        $name = ($t[0]['q'] ?? false) ? array_shift($t)['v'] : '';
 
-        return ['target' => [$role, $name], 'all' => true];
+        return ['block' => true];
     }
 
     /** `kind=ring|flash|breathe|spotlight` and `for=<n>s`, in either order: how and how long (ms, 200 to 10 000). */
@@ -368,8 +448,8 @@ final class BwlParser
     /** `end silently`: only a silent part is ended. */
     private function ended(array &$t, string $form): string
     {
-        $what = strtolower($this->word($t, 'what ends (silently, each, if or while)', $form));
-        if (! in_array($what, ['silently', 'each', 'if', 'while'], true)) {
+        $what = strtolower($this->word($t, 'what ends (silently, each, if, while or highlight)', $form));
+        if (! in_array($what, ['silently', 'each', 'if', 'while', 'highlight'], true)) {
             throw new \InvalidArgumentException("\"end {$what}\" ends nothing. The form is: {$form}");
         }
 

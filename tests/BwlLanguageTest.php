@@ -374,15 +374,31 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertSame(['spotlight', 800], [$steps[2]->args['kind'], $steps[2]->args['ms']]);
         $this->assertSame('tab', $steps[3]->engine());
 
-        // v0.66.1: every matching element at once.
-        $all = (new BwlParser)->parse("highlight all button \"Remove\" kind=flash\nhighlight all textbox in region \"Applicant\"")->steps;
-        $this->assertSame(['target' => ['button', 'Remove'], 'all' => true, 'kind' => 'flash'], $all[0]->args);
-        $this->assertSame(['textbox', ''], $all[1]->args['target']);
-        $this->assertSame(['region', 'Applicant'], $all[1]->args['within_target']);
-        $this->assertTrue((new BwlAnalyzer)->check("while highlight all row \"Overdue\" kind=breathe\nclick button \"Remind\"\nend while")->ok());
+        // v0.67.0 (owner 2026-12-18): several at once, each pick in a target's full form, folded into ONE step.
+        $block = "goto /x\nhighlight all kind=flash for=2s\npick button \"Remove\" in \"Documents\"\npick textbox \"Amount\"\nend highlight\nclick button \"Save\"";
+        $all = (new BwlParser)->parse($block)->steps;
+        $this->assertCount(3, $all, 'goto, the one highlight, click');
+        $this->assertSame('highlight', $all[1]->verb);
+        $this->assertSame(['kind' => 'flash', 'ms' => 2000, 'all' => true, 'targets' => [
+            ['target' => ['button', 'Remove'], 'within' => 'Documents'],
+            ['target' => ['textbox', 'Amount']],
+        ]], $all[1]->args);
+        $this->assertSame(2, $all[1]->line);
+        $this->assertTrue((new BwlAnalyzer)->check($block)->ok());
+
+        $alongside = "while highlight all kind=breathe\npick row \"Overdue\"\npick button \"Remind\"\nend highlight\nclick button \"Remind\"\nend while";
+        $w = (new BwlParser)->parse($alongside)->steps;
+        $this->assertSame(['while', 'click', 'end'], array_map(fn ($s) => $s->verb, $w));
+        $this->assertCount(2, $w[0]->args['op']['args']['targets']);
+        $this->assertTrue((new BwlAnalyzer)->check($alongside)->ok());
 
         $bad = fn (string $line) => (new BwlAnalyzer)->check($line)->ok();
-        $this->assertFalse($bad('highlight all widget "X"'), 'not a role');
+        $this->assertFalse($bad('highlight all button "Remove"'), 'all is a block, not a one-liner');
+        $this->assertFalse($bad("highlight all\nend highlight"), 'names nothing');
+        $this->assertFalse($bad("highlight all\npick button \"A\""), 'never closed');
+        $this->assertFalse($bad("highlight all\npick button \"A\"\nclick button \"B\"\nend highlight"), 'only picks inside');
+        $this->assertFalse($bad('pick button "A"'), 'a pick on its own');
+        $this->assertFalse($bad('end highlight'), 'end highlight with nothing open');
         $this->assertFalse($bad('highlight button "Pay" kind=sparkle'), 'an unknown kind');
         $this->assertFalse($bad('highlight button "Pay" for=30s'), 'longer than 10 s');
         $this->assertFalse($bad('highlight button "Pay" for=soon'), 'not a length');
