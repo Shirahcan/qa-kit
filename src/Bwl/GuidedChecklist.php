@@ -133,6 +133,20 @@ class GuidedChecklist
 
                 continue;
             }
+            /*
+             * A REQUEST THE WALK SENDS IS THE SERVER'S TO SEND (owner 2026-12-17: "Server steps are supposed to auto-run
+             * on manual walks"). A `call` is an API request with no page behind it (a guest accepting an invitation, an
+             * upload by route), so a tester shown "Do 'accept' on this page" is stuck. It runs in a server item, as the
+             * person the walk is acting as there, and the `expect request` / `expect response` that check it ride along,
+             * so they read the server's request rather than the tab's network (where none was made).
+             */
+            if (in_array(($step['args']['what'] ?? null), ['request', 'response'], true) && $verb === 'expect'
+                && ($current['kind'] ?? null) === 'server' && ! empty($current['called'])) {
+                $current['raws'][] = (string) ($step['raw'] ?? '');
+                $current['lines'][] = self::serverLine($step);
+
+                continue;
+            }
             if (self::forTheServer($step)) {
                 if (($current['kind'] ?? null) !== 'server') {
                     if ($current['lines'] !== []) {
@@ -141,6 +155,14 @@ class GuidedChecklist
                     $current = ['kind' => 'server', 'person' => $current['person'], 'path' => $current['path'], 'lines' => [],
                         'raws' => $saves, 'scene' => $scene];
                     $saves = [];
+                }
+                if ($verb === 'call' && empty($current['called'])) {
+                    // Who sends it: the person the tester is at this point (the server item restores the tab's person after).
+                    $who = trim((string) ($current['person'] ?? ''));
+                    if ($who !== '') {
+                        $current['raws'][] = 'as '.$who;
+                    }
+                    $current['called'] = true;
                 }
                 $current['raws'][] = (string) ($step['raw'] ?? '');
                 $current['lines'][] = self::serverLine($step);
@@ -175,8 +197,11 @@ class GuidedChecklist
     /** A step only the server can take for a tester: an `engine: server` step that is not a notification someone sees. */
     private static function forTheServer(array $step): bool
     {
-        // A `call` is the page action the tester takes themselves ("Do ... on this page"), never the server's.
-        if (($step['engine'] ?? null) !== 'server' || ($step['verb'] ?? null) === 'call' || self::notified($step) !== null) {
+        // A `call` is an API request no page offers: the server sends it for the tester (owner 2026-12-17).
+        if (($step['verb'] ?? null) === 'call') {
+            return true;
+        }
+        if (($step['engine'] ?? null) !== 'server' || self::notified($step) !== null) {
             return false;
         }
         // `expect notification to=admins` (nobody in particular) is a server check too; to a person it is their item.
@@ -221,6 +246,10 @@ class GuidedChecklist
             $verb === 'expect' && ($a['what'] ?? '') === 'notification' => ($not ? 'Check no admin was notified' : 'Check every admin was notified')
                 .(isset($p['event']) ? " about \u{201C}{$p['event']}\u{201D}" : ''),
             $verb === 'expect' && ($a['what'] ?? '') === 'paid' => $not ? 'Check the payment did not go through' : 'Check the payment went through',
+            $verb === 'call' => 'Send the request '.strtoupper((string) ($a['method'] ?? '')).' '.(string) ($a['path'] ?? '')
+                .' (what the page would send)',
+            $verb === 'expect' && ($a['what'] ?? '') === 'request' => 'Check that request answered '.(string) ($a['status'] ?? ''),
+            $verb === 'expect' && ($a['what'] ?? '') === 'response' => 'Check what it answered: '.(string) ($a['path'] ?? ''),
             $verb === 'expect' => 'Check: '.$words((string) ($a['what'] ?? '')),
             default => "Do \u{201C}{$verb}\u{201D} on the server",
         };

@@ -6,6 +6,18 @@ use PHPUnit\Framework\TestCase;
 use Shirahcan\QaKit\Bwl\BwlParser;
 use Shirahcan\QaKit\Bwl\GuidedChecklist;
 
+/** @param  list<array<string, mixed>>  $items  @return array<string, mixed> the first server item */
+function collect_server(array $items): array
+{
+    foreach ($items as $it) {
+        if (($it['kind'] ?? null) === 'server') {
+            return $it;
+        }
+    }
+
+    return [];
+}
+
 /** The tester's checklist for a walk they run themselves, built from the walk's own parsed steps (owner 2026-12-07). */
 class GuidedChecklistTest extends TestCase
 {
@@ -114,8 +126,9 @@ BWL);
         $this->assertSame('see', $out['items'][2]['lines'][0]['kind']);
     }
 
-    public function test_a_server_call_reads_as_the_page_action_and_background_steps_say_nothing(): void
+    public function test_a_call_is_sent_by_the_server_as_the_person_the_walk_is_acting_as(): void
     {
+        // Owner 2026-12-17: "Server steps are supposed to auto-run on manual walks". A `call` has no page behind it.
         $script = (new BwlParser)->parse(<<<'BWL'
 as {me}
 goto /admin/finance
@@ -125,11 +138,36 @@ BWL);
         $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
         $items = GuidedChecklist::build($script->toArray()['steps'], 2)['items'];
 
-        $this->assertCount(1, $items[0]['lines']);
-        $this->assertSame("Do \u{201C}add to checklist\u{201D} on this page", $items[0]['lines'][0]['text']);
-        // The background step is the server's, said in words (2026-12-10).
-        $this->assertSame('server', $items[1]['kind']);
-        $this->assertSame('Make test data: create test person', $items[1]['lines'][0]['text']);
+        $this->assertCount(1, $items);
+        $this->assertSame('server', $items[0]['kind']);
+        $this->assertSame(['Send the request POST /api/v1/messaging/attachments/{att}/add-to-checklist (what the page would send)', 'Make test data: create test person'],
+            array_column($items[0]['lines'], 'text'));
+        $this->assertSame('as {me}', $items[0]['raws'][0], 'sent as the person the tester is at that point');
+    }
+
+    public function test_a_guest_call_and_the_checks_of_it_run_on_the_server_and_the_page_part_goes_on(): void
+    {
+        // Lanre 2026-12-17: step 3 "Do 'accept' on this page" as a guest, nothing to press; step 4 then found no request.
+        $script = (new BwlParser)->parse(<<<'BWL'
+as {partner}
+goto /partner/team
+click button "Send invitation"
+as guest
+call POST /api/v1/public/partner-team-invitation/{token}/accept password="x"
+expect request POST /public/partner-team-invitation/{token}/accept -> 201
+expect response data.ok = "1"
+as mira@qa.portify.test
+goto /partner/onboarding
+expect request POST /partner/team/invitations -> 201
+BWL);
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $items = GuidedChecklist::build($script->toArray()['steps'], 0)['items'];
+
+        $server = collect_server($items);
+        $this->assertSame(['as guest', 'call POST /api/v1/public/partner-team-invitation/{token}/accept password="x"',
+            'expect request POST /public/partner-team-invitation/{token}/accept -> 201', 'expect response data.ok = "1"'], $server['raws']);
+        $this->assertSame(['Send the request POST /api/v1/public/partner-team-invitation/{token}/accept (what the page would send)',
+            'Check that request answered 201', 'Check what it answered: data.ok'], array_column($server['lines'], 'text'));
     }
 
     public function test_a_notification_is_an_item_for_the_person_told_and_the_walk_goes_back_after(): void
