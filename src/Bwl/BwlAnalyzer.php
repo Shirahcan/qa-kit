@@ -222,8 +222,15 @@ final class BwlAnalyzer
                     // v0.48.0: something happens in a TEST call, through the video service's real event handling.
                     $p = $step->args['params'];
                     $type = (string) ($p['type'] ?? '');
-                    if (empty($p['meeting']) || ! in_array($type, ['joined', 'left', 'ended', 'transcript', 'transcript_failed'], true)) {
-                        $problems[] = new BwlProblem($step->line, 'Say which call and what happens: server call_event meeting={meeting} type=joined|left|ended|transcript|transcript_failed');
+                    // v0.65.0: and what a person does INSIDE it (multi-party test calls): chat, react, hand,
+                    // lower_hand, mute, unmute; ask / upload a document by its checklist slot.
+                    $types = ['joined', 'left', 'ended', 'transcript', 'transcript_failed', 'chat', 'react', 'hand', 'lower_hand', 'mute', 'unmute', 'ask', 'upload'];
+                    if (empty($p['meeting']) || ! in_array($type, $types, true)) {
+                        $problems[] = new BwlProblem($step->line, 'Say which call and what happens: server call_event meeting={meeting} type='.implode('|', $types));
+                    } elseif ($type === 'chat' && trim((string) ($p['text'] ?? '')) === '') {
+                        $problems[] = new BwlProblem($step->line, 'Say what they write: server call_event meeting={meeting} type=chat person={client} text="Is my passport enough?"');
+                    } elseif (in_array($type, ['ask', 'upload'], true) && trim((string) ($p['slot'] ?? '')) === '') {
+                        $problems[] = new BwlProblem($step->line, "Name the document by its checklist slot: server call_event meeting={meeting} type={$type} slot=\"Passport\"");
                     } elseif (in_array($type, ['joined', 'left'], true) && empty($p['person'])) {
                         $problems[] = new BwlProblem($step->line, "Say who {$type}: server call_event meeting={meeting} type={$type} person={client}");
                     } elseif ($type === 'transcript' && empty($p['script']) && empty($p['lines'])) {

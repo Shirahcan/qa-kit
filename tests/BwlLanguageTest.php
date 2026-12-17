@@ -380,6 +380,14 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertFalse($ok('server call_event meeting={meeting} type=joined'), 'who joined');
         $this->assertFalse($ok('server call_event meeting={meeting} type=transcript'), 'what was said');
         $this->assertFalse($ok('server call_event meeting={meeting} type=waved'));
+        // Inside the call (multi-party test calls, owner 2026-12-17).
+        $this->assertTrue($ok('server call_event meeting={meeting} type=chat person={client} text="Is my passport enough?"'));
+        $this->assertTrue($ok('server call_event meeting={meeting} type=hand'));
+        $this->assertTrue($ok('server call_event meeting={meeting} type=react emoji=👍'));
+        $this->assertTrue($ok('server call_event meeting={meeting} type=ask slot="Passport"'));
+        $this->assertTrue($ok('server call_event meeting={meeting} type=upload slot="Passport"'));
+        $this->assertFalse($ok('server call_event meeting={meeting} type=chat'), 'what they write');
+        $this->assertFalse($ok('server call_event meeting={meeting} type=ask'), 'which document');
 
         $this->assertTrue($ok('server call_now meeting={meeting}'));
         $this->assertTrue($ok('server call_now meeting={meeting} in=5'));
