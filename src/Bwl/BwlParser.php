@@ -139,7 +139,7 @@ final class BwlParser
             'watch' => $this->watch($t, $form),
             'console' => [],
             'say' => $this->say($t, $form),
-            'highlight' => ['target' => $this->target($t, $form)] + $this->within($t, $form) + $this->highlightHow($t, $form),
+            'highlight' => $this->highlightWhat($t, $form) + $this->within($t, $form) + $this->highlightHow($t, $form),
             'scenario' => $this->scenario($t, $form),
             // 2026-12-04: a demo shows another party's result: the page again, and the email they were sent.
             'reload' => [],
@@ -311,6 +311,28 @@ final class BwlParser
 
     /** How a highlight draws attention. */
     public const HIGHLIGHT_KINDS = ['ring', 'flash', 'breathe', 'spotlight'];
+
+    /**
+     * What a highlight points at: one element (`<role> "<name>"`), or `all <role> ["<name>"]` for every element of that
+     * role whose name holds those words (v0.66.1, owner 2026-12-18), all of them when no name is given (scope it with
+     * `in ...`: every button on one card).
+     *
+     * @return array{target: array{0: string, 1: string}, all?: true}
+     */
+    private function highlightWhat(array &$t, string $form): array
+    {
+        if (($t[0]['v'] ?? null) !== 'all' || ($t[0]['q'] ?? false)) {
+            return ['target' => $this->target($t, $form)];
+        }
+        array_shift($t);
+        $role = strtolower($this->word($t, 'the role to highlight every one of', $form));
+        if (! in_array($role, Bwl::roles(), true)) {
+            throw new \InvalidArgumentException("\"{$role}\" is not something a page shows. Use one of: ".implode(', ', Bwl::roles()).'.');
+        }
+        $name = ($t[0]['q'] ?? false) ? array_shift($t)['v'] : '';
+
+        return ['target' => [$role, $name], 'all' => true];
+    }
 
     /** `kind=ring|flash|breathe|spotlight` and `for=<n>s`, in either order: how and how long (ms, 200 to 10 000). */
     private function highlightHow(array &$t, string $form): array

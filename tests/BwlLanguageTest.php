@@ -374,7 +374,15 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertSame(['spotlight', 800], [$steps[2]->args['kind'], $steps[2]->args['ms']]);
         $this->assertSame('tab', $steps[3]->engine());
 
+        // v0.66.1: every matching element at once.
+        $all = (new BwlParser)->parse("highlight all button \"Remove\" kind=flash\nhighlight all textbox in region \"Applicant\"")->steps;
+        $this->assertSame(['target' => ['button', 'Remove'], 'all' => true, 'kind' => 'flash'], $all[0]->args);
+        $this->assertSame(['textbox', ''], $all[1]->args['target']);
+        $this->assertSame(['region', 'Applicant'], $all[1]->args['within_target']);
+        $this->assertTrue((new BwlAnalyzer)->check("while highlight all row \"Overdue\" kind=breathe\nclick button \"Remind\"\nend while")->ok());
+
         $bad = fn (string $line) => (new BwlAnalyzer)->check($line)->ok();
+        $this->assertFalse($bad('highlight all widget "X"'), 'not a role');
         $this->assertFalse($bad('highlight button "Pay" kind=sparkle'), 'an unknown kind');
         $this->assertFalse($bad('highlight button "Pay" for=30s'), 'longer than 10 s');
         $this->assertFalse($bad('highlight button "Pay" for=soon'), 'not a length');
