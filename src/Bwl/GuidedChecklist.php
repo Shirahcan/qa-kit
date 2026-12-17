@@ -19,7 +19,8 @@ namespace Shirahcan\QaKit\Bwl;
 class GuidedChecklist
 {
     /** Steps that only set up or read: nothing for a tester to do or see. */
-    private const QUIET = ['save', 'look', 'watch', 'console', 'say', 'scenario', 'show', 'for', 'end'];
+    // v0.66.0: `highlight` and `while` point at things for a watcher; a tester doing the steps by hand needs neither.
+    private const QUIET = ['save', 'look', 'watch', 'console', 'say', 'scenario', 'show', 'for', 'end', 'highlight', 'while'];
 
     /** `server make` operations that make a person (a test user the tester can switch to). */
     private const PERSON_MAKES = ['user', 'create_test_person', 'person', 'consultant', 'employer', 'admin', 'partner'];

@@ -23,6 +23,8 @@ final class BwlAnalyzer
         $loops = [];
         /** @var list<array{line: int, else: bool, loops: int}> $ifs open ifs, innermost last (v0.60.0) */
         $ifs = [];
+        /** @var list<array{line: int, loops: int, ifs: int}> $whiles open whiles, at most one (v0.66.0) */
+        $whiles = [];
         /** @var array<string, int> $scenes scene id => the line it was first used on (v0.55.0) */
         $scenes = [];
         foreach ($script->steps as $step) {
@@ -92,6 +94,24 @@ final class BwlAnalyzer
                 }
             } elseif ($step->verb === 'end' && ($step->args['what'] ?? '') === 'each' && $ifs !== [] && end($ifs)['loops'] > count($loops)) {
                 $problems[] = new BwlProblem($step->line, 'The if on line '.end($ifs)['line'].' opened inside this loop is still open: end if before end each.');
+            }
+            // A while (v0.66.0): its op runs alongside the steps up to end while. Never another while inside one, and
+            // closed before a loop or an if around it closes (blocks nest, they never cross).
+            if ($step->verb === 'while') {
+                if ($whiles !== []) {
+                    $problems[] = new BwlProblem($step->line, "A while cannot hold another while (the one on line {$whiles[0]['line']} is still open): end while first.");
+                }
+                $whiles[] = ['line' => $step->line, 'loops' => count($loops), 'ifs' => count($ifs)];
+            } elseif ($step->verb === 'end' && ($step->args['what'] ?? '') === 'while') {
+                $open = array_pop($whiles);
+                if ($open === null) {
+                    $problems[] = new BwlProblem($step->line, 'end while with no while before it.');
+                } elseif ($open['loops'] !== count($loops) || $open['ifs'] !== count($ifs)) {
+                    $problems[] = new BwlProblem($step->line, "The while on line {$open['line']} and a loop or an if cross: close the inner one first.");
+                }
+            } elseif ($step->verb === 'end' && in_array($step->args['what'] ?? '', ['each', 'if'], true) && $whiles !== []
+                && (end($whiles)['loops'] > count($loops) || end($whiles)['ifs'] > count($ifs))) {
+                $problems[] = new BwlProblem($step->line, 'The while on line '.end($whiles)['line'].' opened inside this block is still open: end while first.');
             }
             if ($step->verb === 'save') {
                 $known[$step->args['name']] = true;
@@ -288,10 +308,12 @@ final class BwlAnalyzer
             if ($step->verb === 'show' && (empty($step->args['params']['to']) || empty($step->args['params']['template']))) {
                 $problems[] = new BwlProblem($step->line, 'Say whose email and which: show email to={client} template=<slug>.');
             }
-            if ($step->verb === 'say') {
+            // A `while say` (v0.66.0) is held to the same caption rules as a say.
+            $said = $step->verb === 'say' ? $step->args : (($step->verb === 'while' && ($step->args['op']['verb'] ?? null) === 'say') ? (array) $step->args['op']['args'] : null);
+            if ($said !== null) {
                 // A demo's narration (2026-12-03): a caption a viewer reads at a glance, a detail they can still follow.
-                $caption = (string) ($step->args['caption'] ?? '');
-                $detail = (string) ($step->args['detail'] ?? '');
+                $caption = (string) ($said['caption'] ?? '');
+                $detail = (string) ($said['detail'] ?? '');
                 if ($caption === '') {
                     $problems[] = new BwlProblem($step->line, 'The caption is empty: say in a few words what happens, e.g. say "The client pays by card".');
                 } elseif (mb_strlen($caption) > 80) {
@@ -322,6 +344,9 @@ final class BwlAnalyzer
         }
         foreach ($ifs as $open) {
             $problems[] = new BwlProblem($open['line'], 'This if is never closed: add end if after its last step.');
+        }
+        foreach ($whiles as $open) {
+            $problems[] = new BwlProblem($open['line'], 'This while is never closed: add end while after the last step that runs alongside it.');
         }
         foreach ($loops as $open) {
             $problems[] = new BwlProblem($open['line'], 'This loop is never closed: add end each after its last step.');

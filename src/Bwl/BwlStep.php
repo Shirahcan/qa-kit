@@ -28,6 +28,10 @@ final class BwlStep
         if ($this->verb === 'save' && isset($this->args['amount'])) {
             return 'tab';
         }
+        // v0.66.0: `end while` waits in the tab for the op its while started (the narration, the ring).
+        if ($this->verb === 'end' && ($this->args['what'] ?? null) === 'while') {
+            return 'tab';
+        }
 
         return (string) (Bwl::verbs()[$this->verb]['engine'] ?? 'both');
     }

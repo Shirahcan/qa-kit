@@ -42,7 +42,7 @@ final class Bwl
     public const PARTIES = ['client', 'consultant', 'employer', 'sponsor'];
 
     /** What a silent part may hold (2026-12-04): requests as its person, and checks of what they caused. */
-    public const SILENT_VERBS = ['call', 'save', 'server', 'say'];
+    public const SILENT_VERBS = ['call', 'save', 'server', 'say', 'while'];
 
     public const SILENT_EXPECTS = ['response', 'request', 'fetch', 'email', 'notification', 'says', 'paid', 'contained', 'knowledge'];
 

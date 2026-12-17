@@ -87,7 +87,27 @@ final class BwlParser
 
             return new BwlStep($line, 'as', self::compiled($args + $on), $raw);
         }
-        $args = match ($verb) {
+        // v0.66.0 (owner 2026-12-18): `while <op>` runs that op alongside the steps up to `end while`. The op is parsed
+        // by this same parser, so its own form and rules hold; only say and highlight may run alongside.
+        if ($verb === 'while') {
+            $rest = trim((string) preg_replace('/^\s*while\s+/i', '', $text));
+            if ($rest === '') {
+                throw new \InvalidArgumentException('Say what runs alongside: while say "<caption>" or while highlight <role> "<name>". The form is: '.$form);
+            }
+            $op = $this->step($line, $rest);
+            if (! in_array($op->verb, self::WHILE_OPS, true)) {
+                throw new \InvalidArgumentException("\"while {$op->verb}\" cannot run alongside other steps: only say or highlight can (a step that changes the page would race the steps after it). The form is: {$form}");
+            }
+
+            return new BwlStep($line, 'while', self::compiled(['op' => ['verb' => $op->verb, 'args' => $op->args]] + $on), $raw);
+        }
+        // v0.66.0: every action rings its target for a moment before it acts; `no-highlight` at the end turns that off.
+        $quiet = [];
+        if (in_array($verb, self::HIGHLIGHTED, true) && $t !== [] && end($t)['v'] === 'no-highlight' && ! end($t)['q']) {
+            array_pop($t);
+            $quiet = ['no_highlight' => true];
+        }
+        $args = $quiet + match ($verb) {
             'as' => ['person' => $this->word($t, 'the person (an email or a saved {name})', $form)],
             // v0.55.0: a flow's story is told in scenes; the card and the run record follow them.
             'scene' => $this->scene($t, $form),
@@ -119,6 +139,7 @@ final class BwlParser
             'watch' => $this->watch($t, $form),
             'console' => [],
             'say' => $this->say($t, $form),
+            'highlight' => ['target' => $this->target($t, $form)] + $this->within($t, $form) + $this->highlightHow($t, $form),
             'scenario' => $this->scenario($t, $form),
             // 2026-12-04: a demo shows another party's result: the page again, and the email they were sent.
             'reload' => [],
@@ -282,11 +303,51 @@ final class BwlParser
         return $this->word($t, 'the person (an email, a saved {name} or {case}.consultant)', $form);
     }
 
+    /** The ops a `while` may run alongside its steps (they never change the page). */
+    public const WHILE_OPS = ['say', 'highlight'];
+
+    /** The actions that ring their target for a moment before acting (v0.66.0), unless `no-highlight`. */
+    public const HIGHLIGHTED = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'drag', 'sign'];
+
+    /** How a highlight draws attention. */
+    public const HIGHLIGHT_KINDS = ['ring', 'flash', 'breathe', 'spotlight'];
+
+    /** `kind=ring|flash|breathe|spotlight` and `for=<n>s`, in either order: how and how long (ms, 200 to 10 000). */
+    private function highlightHow(array &$t, string $form): array
+    {
+        $out = [];
+        while ($t !== [] && ! $t[0]['q'] && preg_match('/^(kind|for)=(.*)$/i', $t[0]['v'], $m) === 1) {
+            array_shift($t);
+            $key = strtolower($m[1]);
+            if (isset($out[$key === 'for' ? 'ms' : 'kind'])) {
+                throw new \InvalidArgumentException("{$key}= is given twice. The form is: {$form}");
+            }
+            if ($key === 'kind') {
+                $kind = strtolower(trim($m[2]));
+                if (! in_array($kind, self::HIGHLIGHT_KINDS, true)) {
+                    throw new \InvalidArgumentException("\"{$kind}\" is not a kind of highlight: ring, flash, breathe or spotlight. The form is: {$form}");
+                }
+                $out['kind'] = $kind;
+            } else {
+                if (preg_match('/^(\d+(?:\.\d+)?)(s|ms)?$/i', trim($m[2]), $d) !== 1) {
+                    throw new \InvalidArgumentException("\"{$m[2]}\" is not a length: write seconds, like for=2s. The form is: {$form}");
+                }
+                $ms = (int) round(strtolower($d[2] ?? 's') === 'ms' ? (float) $d[1] : (float) $d[1] * 1000);
+                if ($ms < 200 || $ms > 10_000) {
+                    throw new \InvalidArgumentException('A highlight lasts 0.2 to 10 seconds (for=2s). The form is: '.$form);
+                }
+                $out['ms'] = $ms;
+            }
+        }
+
+        return $out;
+    }
+
     /** `end silently`: only a silent part is ended. */
     private function ended(array &$t, string $form): string
     {
-        $what = strtolower($this->word($t, 'what ends (silently, each or if)', $form));
-        if (! in_array($what, ['silently', 'each', 'if'], true)) {
+        $what = strtolower($this->word($t, 'what ends (silently, each, if or while)', $form));
+        if (! in_array($what, ['silently', 'each', 'if', 'while'], true)) {
             throw new \InvalidArgumentException("\"end {$what}\" ends nothing. The form is: {$form}");
         }
 

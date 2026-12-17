@@ -363,6 +363,55 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
     }
 
+    public function test_highlight_points_at_any_element_in_a_kind_and_for_a_while(): void
+    {
+        // v0.66.0 (owner 2026-12-18).
+        $steps = (new BwlParser)->parse("highlight button \"Pay now\"\nhighlight textbox \"Amount\" kind=breathe for=2.5s\nhighlight region \"Totals\" in \"Invoice\" for=800ms kind=spotlight\nhighlight option \"Canada\" kind=flash")->steps;
+        $this->assertSame(['button', 'Pay now'], $steps[0]->args['target']);
+        $this->assertArrayNotHasKey('kind', $steps[0]->args);
+        $this->assertSame(['kind' => 'breathe', 'ms' => 2500], array_intersect_key($steps[1]->args, ['kind' => 1, 'ms' => 1]));
+        $this->assertSame('Invoice', $steps[2]->args['within']);
+        $this->assertSame(['spotlight', 800], [$steps[2]->args['kind'], $steps[2]->args['ms']]);
+        $this->assertSame('tab', $steps[3]->engine());
+
+        $bad = fn (string $line) => (new BwlAnalyzer)->check($line)->ok();
+        $this->assertFalse($bad('highlight button "Pay" kind=sparkle'), 'an unknown kind');
+        $this->assertFalse($bad('highlight button "Pay" for=30s'), 'longer than 10 s');
+        $this->assertFalse($bad('highlight button "Pay" for=soon'), 'not a length');
+    }
+
+    public function test_an_action_rings_its_target_unless_no_highlight(): void
+    {
+        $steps = (new BwlParser)->parse("click button \"Save\" no-highlight\ntype textbox \"Name\" = \"Ada\" slowly no-highlight\nclick button \"Send\"")->steps;
+        $this->assertTrue($steps[0]->args['no_highlight']);
+        $this->assertSame(['button', 'Save'], $steps[0]->args['target']);
+        $this->assertTrue($steps[1]->args['no_highlight']);
+        $this->assertTrue($steps[1]->args['slowly']);
+        $this->assertArrayNotHasKey('no_highlight', $steps[2]->args);
+        $this->assertFalse((new BwlAnalyzer)->check('goto /x no-highlight')->ok(), 'only actions take no-highlight');
+    }
+
+    public function test_while_runs_say_or_highlight_alongside_the_steps_up_to_end_while(): void
+    {
+        $walk = "goto /cases\nwhile say \"The consultant opens the case\" detail \"Watch the tabs.\"\nclick link \"Case 1\"\nclick tab \"Documents\"\nend while\nwhile highlight region \"Totals\" kind=breathe\nexpect text \"Total\"\nend while";
+        $steps = (new BwlParser)->parse($walk)->steps;
+        $this->assertSame('while', $steps[1]->verb);
+        $this->assertSame('say', $steps[1]->args['op']['verb']);
+        $this->assertSame('The consultant opens the case', $steps[1]->args['op']['args']['caption']);
+        $this->assertSame('tab', $steps[4]->engine(), 'end while waits in the tab');
+        $this->assertSame(['verb' => 'highlight', 'args' => ['target' => ['region', 'Totals'], 'kind' => 'breathe']], $steps[5]->args['op']);
+        $this->assertTrue((new BwlAnalyzer)->check($walk)->ok());
+
+        $bad = fn (string $script) => (new BwlAnalyzer)->check($script)->ok();
+        $this->assertFalse($bad("while click button \"Pay\"\nend while"), 'a page action cannot run alongside');
+        $this->assertFalse($bad("while say \"A\"\nclick button \"B\""), 'never closed');
+        $this->assertFalse($bad("click button \"B\"\nend while"), 'end while with no while');
+        $this->assertFalse($bad("while say \"A\"\nwhile say \"B\"\nend while\nend while"), 'no while inside a while');
+        $this->assertFalse($bad("if visible button \"X\"\nwhile say \"A\"\nend if\nend while"), 'blocks never cross');
+        $this->assertTrue($bad("while say \"A\"\nif visible button \"X\"\nclick button \"X\"\nend if\nend while"), 'an if inside a while is fine');
+        $this->assertFalse($bad('while say ""'.PHP_EOL.'end while'), 'the caption rules hold');
+    }
+
     public function test_test_calendars_and_test_calls_say_what_they_need(): void
     {
         $analyzer = new BwlAnalyzer;

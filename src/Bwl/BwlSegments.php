@@ -17,7 +17,7 @@ final class BwlSegments
      * those, a `say` caption belongs to the page it explains, and `says` (negated or not) / `request` read what that
      * page showed or sent.
      */
-    private const ALSO_ON_THE_PAGE = ['say', 'says', 'request'];
+    private const ALSO_ON_THE_PAGE = ['say', 'says', 'request', 'while', 'highlight'];
 
     /**
      * @return list<array{page: bool, path: ?string, pin: ?int, pins: list<int>, as: ?string, lines: list<int>, steps: list<BwlStep>, at?: int}>

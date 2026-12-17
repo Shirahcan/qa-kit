@@ -135,6 +135,18 @@
       "args": [],
       "says": "Narration for a demo (walkthrough, 2026-12-03), shown before the step that follows it. The caption says in a few words what happens (\"The client pays by card\"); detail adds why it matters, what to notice, or what it causes next (an email, a payout, a status change); on highlights that element while it shows. Changes nothing; test runs skip it."
     },
+    "highlight": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "highlight <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"] [kind=ring|flash|breathe|spotlight] [for=<seconds>s]",
+      "args": [{"name": "target", "type": "target"}],
+      "says": "Draws attention to one element on the page, for a demo or a walk someone watches (v0.66.0, owner 2026-12-18): any role a walk can name (a button, a text box, a select or its option, a menu item, a heading, a section or region, a row, plain text). kind is how: ring (the default, a steady outline), flash (three quick blinks), breathe (a slow pulse) or spotlight (the page dims around it). for is how long, 0.2 to 10 seconds (1.5 s by default). Changes nothing; fails only when the element is not on the page. Every click, type and choose already rings its target for a moment first; highlight is for pointing at something the walk does not act on (a total, a new status, the field that just filled in). Inside while it runs alongside the steps that follow."
+    },
+    "while": {
+      "kind": "action", "read_only": true, "engine": "tab",
+      "form": "while say \"<caption>\" [detail ...] [on ...] | while highlight <role> \"<name>\" [kind=...] [for=...]  ... (steps) ...  end while",
+      "args": [{"name": "op", "type": "step"}],
+      "says": "Runs one op AT THE SAME TIME as the steps up to end while (v0.66.0, owner 2026-12-18): the op starts, the steps run in order without waiting for it, and end while waits for the op to finish. The op is say (the narration plays while the clicks happen, so a demo's words match its action) or highlight (a ring stays on something while the steps work elsewhere); it is never a step that changes the page, because two page actions at once would race each other. A demo pauses at the while (it is the caption) and then plays its steps straight through. Test runs skip the narration of while say and simply run the steps. A while cannot hold another while; an if or for each inside it is fine."
+    },
     "scenario": {
       "kind": "action", "read_only": true, "engine": "both",
       "form": "scenario \"<name>\" [detail \"<one or two sentences: how this case differs>\"]",
@@ -149,9 +161,9 @@
     },
     "end": {
       "kind": "action", "read_only": true, "engine": "server",
-      "form": "end silently | end each | end if",
+      "form": "end silently | end each | end if | end while",
       "args": [{"name": "what", "type": "word"}],
-      "says": "Closes what is open: end silently closes the silent part (the walk is back to the person it was acting as before silently as); end each closes the loop opened by for each; end if closes the block opened by if."
+      "says": "Closes what is open: end silently closes the silent part (the walk is back to the person it was acting as before silently as); end each closes the loop opened by for each; end if closes the block opened by if; end while waits for the op of the while that opened the block (its narration or its ring) to finish."
     },
     "if": {
       "kind": "action", "read_only": true, "engine": "both",
