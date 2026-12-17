@@ -170,6 +170,28 @@ BWL);
             'Check that request answered 201', 'Check what it answered: data.ok'], array_column($server['lines'], 'text'));
     }
 
+    public function test_a_code_the_tester_types_next_is_read_in_place_not_after_the_page_steps(): void
+    {
+        // Lanre 2026-12-17 (byo-consultant-signs-up): the code rode along with the LAST server item.
+        $script = (new BwlParser)->parse(<<<'BWL'
+as guest
+goto /start-practice
+click button "Create my account"
+save code = "code: sol@qa.portify.test"
+type textbox "Verification code" = "{code}"
+click button "Verify and continue"
+server fetch cuser run={run} as=cuser
+BWL);
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $items = GuidedChecklist::build($script->toArray()['steps'], 0)['items'];
+
+        $this->assertSame('server', $items[1]['kind']);
+        $this->assertSame(['save code = "code: sol@qa.portify.test"'], $items[1]['raws']);
+        $this->assertSame('Read the code sent to sol@qa.portify.test (you type it next)', $items[1]['lines'][0]['text']);
+        $this->assertNotSame('server', $items[2]['kind'] ?? null, 'the tester types it after the read');
+        $this->assertNotContains('save code = "code: sol@qa.portify.test"', $items[3]['raws'] ?? []);
+    }
+
     public function test_a_notification_is_an_item_for_the_person_told_and_the_walk_goes_back_after(): void
     {
         $script = (new BwlParser)->parse(<<<'BWL'

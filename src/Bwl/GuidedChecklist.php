@@ -169,6 +169,23 @@ class GuidedChecklist
 
                 continue;
             }
+            /*
+             * A CODE THE TESTER IS ABOUT TO TYPE IS READ WHERE IT STANDS (2026-12-17, Lanre, byo-consultant-signs-up): a
+             * `save x = "code: <address>"` rode along with the NEXT server item, which came after the page lines that type
+             * {x}, so the tester had no code to type, and the late read then failed the whole part. It is its own server
+             * item, in place, with a line on the card.
+             */
+            if ($verb === 'save' && str_starts_with((string) ($step['args']['value'] ?? ''), 'code:')) {
+                if ($current['lines'] !== []) {
+                    $items[] = $current;
+                }
+                $items[] = ['kind' => 'server', 'person' => $current['person'], 'path' => $current['path'], 'raws' => [...$saves, (string) ($step['raw'] ?? '')],
+                    'lines' => [['kind' => 'server', 'text' => 'Read the code sent to '.trim(substr((string) $step['args']['value'], 5)).' (you type it next)']], 'scene' => $scene];
+                $saves = [];
+                $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => [], 'scene' => $scene];
+
+                continue;
+            }
             if (($verb === 'save') && self::serverCanSave($step)) {
                 if (($current['kind'] ?? null) === 'server') {
                     $current['raws'][] = (string) ($step['raw'] ?? '');
