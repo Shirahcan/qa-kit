@@ -843,7 +843,7 @@ final class BwlParser
     /** @return array{op: string, params: array<string, string>} */
     private function server(array &$t, string $form): array
     {
-        $op = $this->word($t, 'the server step (make, fetch, pay, run, shift_dates, simulate, clock)', $form);
+        $op = $this->word($t, 'the server step (make, fetch, advance, pay, run, shift_dates, simulate, clock)', $form);
         $first = [];
         if ($op === 'run' && $t !== [] && ! str_contains($t[0]['v'], '=')) {
             $first = ['command' => array_shift($t)['v']];

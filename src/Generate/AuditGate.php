@@ -139,10 +139,16 @@ final class AuditGate
     private function resource(array $a): ?string
     {
         $registry = $this->resources();
-        if ($registry === null || ! in_array($a['op'] ?? '', ['make', 'fetch'], true)) {
+        if ($registry === null || ! in_array($a['op'] ?? '', ['make', 'fetch', 'advance'], true)) {
             return null;
         }
         $key = (string) ($a['params']['operation'] ?? $a['params']['resource'] ?? '');
+        // v0.72.0: an advance names a registered resource that has stages, always (there is no older form of it).
+        if (($a['op'] ?? '') === 'advance') {
+            $problems = $registry->validate((string) ($a['params']['what'] ?? ''), 'advance', (array) $a['params']);
+
+            return $problems === [] ? null : implode(' ', $problems);
+        }
         // Walks never carry raw queries (v0.37.0): a read or write no resource gives is a named fetcher of this walk.
         if ($key === 'record') {
             return "server {$a['op']} record is a raw query, which a walk never carries: craft a named fetcher for it (craft_fetcher) and write server {$a['op']} <its name>.";

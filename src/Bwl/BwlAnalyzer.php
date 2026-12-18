@@ -154,6 +154,18 @@ final class BwlAnalyzer
                     if (! empty($p['as'])) {
                         $known[$p['as']] = true;
                     }
+                } elseif ($op === 'advance') {
+                    // v0.72.0 (owner 2026-12-18): server advance what=<kind> on={<name>} to=<stage> [its options].
+                    $p = $step->args['params'];
+                    if (empty($p['what']) || empty($p['to'])) {
+                        $problems[] = new BwlProblem($step->line, 'Say what kind of thing and the stage to move it to: server advance what=case on={case} to=<stage>');
+                    }
+                    if (! preg_match(Bwl::READ, (string) ($p['on'] ?? ''))) {
+                        $problems[] = new BwlProblem($step->line, 'Say which one with on={<name>}, a name the walk saved earlier with as=<name>.');
+                    }
+                    if (! empty($p['as'])) {
+                        $known[$p['as']] = true;
+                    }
                 } elseif ($op === 'run' && empty($step->args['params']['command'])) {
                     $problems[] = new BwlProblem($step->line, 'Name the scheduled check: server run instalments:advance');
                 } elseif ($op === 'pay') {

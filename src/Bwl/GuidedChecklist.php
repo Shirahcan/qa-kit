@@ -252,6 +252,7 @@ class GuidedChecklist
                 'shift_dates' => "Move the case\u{2019}s dates",
                 'make' => 'Make test data: '.$words((string) ($p['operation'] ?? 'a record')),
                 'fetch' => 'Look up the '.$words((string) ($p['resource'] ?? 'record')),
+                'advance' => 'Move the '.$words((string) ($p['what'] ?? 'record'))." forward to \u{201C}".$words((string) ($p['to'] ?? ''))."\u{201D}",
                 'upload' => 'Upload a test file for someone else in the test',
                 'phone' => 'Reply from the test phone',
                 'reply' => 'Reply to the email from the Test inbox',
