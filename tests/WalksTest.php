@@ -131,4 +131,51 @@ goto /client/dashboard");
         $this->expectException(\DomainException::class);
         $walk->finishGuided(QaWalk::PASSED);
     }
+
+    public function test_a_hand_walked_flow_waits_at_each_scene_and_goes_on_when_the_tester_says(): void
+    {
+        // v0.70.0 (owner 2026-12-18): scene 1's stage (as, goto), then scene 2's stage (as, goto).
+        $script = (new BwlAnalyzer)->check("as maria@example.com\ngoto /client/dashboard\nas sam@example.com\ngoto /consultant/dashboard");
+        $walk = QaWalk::begin($this->check(), $script, QaWalk::ENGINE_TAB, 'admin-1');
+        $walk->forceFill(['saved' => array_merge((array) $walk->saved, [QaWalk::GUIDE => ['pauses' => [2]]])])->save();
+        $walk->start();
+        $walk->record(0, QaWalkStep::PASSED);
+        $walk->record(1, QaWalkStep::PASSED);
+
+        $this->assertSame(QaWalk::GUIDED, $walk->status, 'Scene 1 is set up; the tester takes it.');
+        $this->assertTrue($walk->waitsMidway());
+
+        $walk->resumeGuided();
+        $this->assertSame(QaWalk::RUNNING, $walk->status);
+        $walk->record(2, QaWalkStep::PASSED);
+        $walk->record(3, QaWalkStep::PASSED);
+
+        $this->assertSame(QaWalk::GUIDED, $walk->status, 'The last scene waits too, for the story\'s verdict.');
+        $this->assertFalse($walk->waitsMidway());
+        try {
+            $walk->resumeGuided();
+            $this->fail('There is no scene after the last one.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('last scene', $e->getMessage());
+        }
+        $walk->finishGuided(QaWalk::PASSED);
+        $this->assertSame(QaWalk::PASSED, $walk->status);
+    }
+
+    public function test_a_run_waiting_on_a_scene_can_be_stopped_and_a_running_one_cannot_be_resumed(): void
+    {
+        $script = (new BwlAnalyzer)->check("as maria@example.com\ngoto /client/dashboard\ngoto /client/cases");
+        $walk = QaWalk::begin($this->check(), $script, QaWalk::ENGINE_TAB, 'admin-1');
+        $walk->forceFill(['saved' => array_merge((array) $walk->saved, [QaWalk::GUIDE => ['pauses' => [2]]])])->save();
+        $walk->start();
+        try {
+            $walk->resumeGuided();
+            $this->fail('A running walk is not waiting on a scene.');
+        } catch (\DomainException) {
+        }
+        $walk->record(0, QaWalkStep::PASSED);
+        $walk->record(1, QaWalkStep::PASSED);
+        $walk->finishGuided(QaWalk::STOPPED, 'The tester stopped part way.');
+        $this->assertSame(QaWalk::STOPPED, $walk->status);
+    }
 }

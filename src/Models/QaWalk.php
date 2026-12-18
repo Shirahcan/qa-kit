@@ -201,6 +201,13 @@ class QaWalk extends Model
         }
         $this->branch($step, $idx, (array) $evidence);
         $this->save();
+        // A hand-walked flow (v0.70.0, owner 2026-12-18): each scene's stage is set up, then the tester takes the scene.
+        $guide = ((array) $this->saved)[self::GUIDE] ?? null;
+        if (is_array($guide) && $this->cursor < count((array) $this->steps) && in_array($this->cursor, array_map('intval', (array) ($guide['pauses'] ?? [])), true)) {
+            $this->forceFill(['status' => self::GUIDED])->save();
+
+            return;
+        }
         if ($this->cursor >= count((array) $this->steps)) {
             if (is_array(((array) $this->saved)[self::GUIDE] ?? null)) {
                 $this->forceFill(['status' => self::GUIDED])->save();
@@ -241,8 +248,31 @@ class QaWalk extends Model
     }
 
     /**
+     * A hand-walked flow's "Next scene" (v0.70.0, owner 2026-12-18): a run waiting on a scene takes the next scene's
+     * stage from where it stopped. Never past the last step: the last scene ends with the verdict.
+     */
+    public function resumeGuided(): void
+    {
+        $this->mustBe([self::GUIDED], 'go on to the next scene');
+        if ($this->cursor >= count((array) $this->steps)) {
+            throw new \DomainException('This was the last scene: give the verdict instead.');
+        }
+        $this->forceFill(['status' => self::RUNNING])->save();
+    }
+
+    /**
+     * Whether a guided run waits part way (a scene of a hand-walked flow) rather than at its end, so the tester's next
+     * move is "Next scene" and not only the verdict.
+     */
+    public function waitsMidway(): bool
+    {
+        return $this->status === self::GUIDED && $this->cursor < count((array) $this->steps);
+    }
+
+    /**
      * The tester's own verdict on a guided run: passed, failed or blocked (the product would not let them test it),
-     * or stopped (abandoned, no verdict).
+     * or stopped (abandoned, no verdict). A run waiting part way (a scene of a flow) may end here too: stopped, or
+     * a verdict on the whole story.
      */
     public function finishGuided(string $status, ?string $why = null): void
     {
