@@ -413,6 +413,17 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertTrue($steps[1]->args['slowly']);
         $this->assertArrayNotHasKey('no_highlight', $steps[2]->args);
         $this->assertFalse((new BwlAnalyzer)->check('goto /x no-highlight')->ok(), 'only actions take no-highlight');
+
+        // v0.68.0 (owner 2026-12-18): how long the ring shows first.
+        $timed = (new BwlParser)->parse("click button \"Pay\" in \"Invoice\" highlight-for=1.5s\ntype textbox \"Name\" = \"Ada\" slowly highlight-for=400ms")->steps;
+        $this->assertSame(1500, $timed[0]->args['highlight_ms']);
+        $this->assertSame('Invoice', $timed[0]->args['within']);
+        $this->assertSame(400, $timed[1]->args['highlight_ms']);
+        $this->assertTrue($timed[1]->args['slowly']);
+        $bad = fn (string $line) => (new BwlAnalyzer)->check($line)->ok();
+        $this->assertFalse($bad('click button "Pay" highlight-for=20s'), 'over 10 s');
+        $this->assertFalse($bad('click button "Pay" highlight-for=soon'), 'not a length');
+        $this->assertFalse($bad('click button "Pay" highlight-for=1s no-highlight'), 'opposite things');
     }
 
     public function test_while_runs_say_or_highlight_alongside_the_steps_up_to_end_while(): void

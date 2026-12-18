@@ -183,10 +183,27 @@ final class BwlParser
             return new BwlStep($line, 'while', self::compiled(['op' => ['verb' => $op->verb, 'args' => $op->args]] + $on), $raw);
         }
         // v0.66.0: every action rings its target for a moment before it acts; `no-highlight` at the end turns that off.
+        // v0.68.0 (owner 2026-12-18): `highlight-for=<n>s` sets how long the ring shows first (700 ms by default).
         $quiet = [];
-        if (in_array($verb, self::HIGHLIGHTED, true) && $t !== [] && end($t)['v'] === 'no-highlight' && ! end($t)['q']) {
+        while (in_array($verb, self::HIGHLIGHTED, true) && $t !== [] && ! end($t)['q']) {
+            $last = (string) end($t)['v'];
+            if ($last === 'no-highlight') {
+                $quiet['no_highlight'] = true;
+            } elseif (preg_match('/^highlight-for=(\d+(?:\.\d+)?)(s|ms)?$/i', $last, $d) === 1) {
+                $ms = (int) round(strtolower($d[2] ?? 's') === 'ms' ? (float) $d[1] : (float) $d[1] * 1000);
+                if ($ms < 200 || $ms > 10_000) {
+                    throw new \InvalidArgumentException('highlight-for is 0.2 to 10 seconds (highlight-for=1.5s). The form is: '.$form);
+                }
+                $quiet['highlight_ms'] = $ms;
+            } elseif (str_starts_with(strtolower($last), 'highlight-for=')) {
+                throw new \InvalidArgumentException("\"{$last}\" is not a length: write seconds, like highlight-for=1.5s. The form is: {$form}");
+            } else {
+                break;
+            }
             array_pop($t);
-            $quiet = ['no_highlight' => true];
+        }
+        if (isset($quiet['no_highlight'], $quiet['highlight_ms'])) {
+            throw new \InvalidArgumentException('no-highlight and highlight-for say opposite things: keep one. The form is: '.$form);
         }
         $args = $quiet + match ($verb) {
             'as' => ['person' => $this->word($t, 'the person (an email or a saved {name})', $form)],
