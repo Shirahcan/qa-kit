@@ -103,9 +103,14 @@ final class AuditGate
                     $problem = $this->expectation($a, $page, $dumps);
                     break;
                 case 'say':
-                    // A demo highlights what is on the page (2026-12-03): the same words check as expect visible.
-                    if (is_array($a['target'] ?? null)) {
-                        $problem = $this->expectation(['what' => 'visible', 'target' => $a['target']], $page, $dumps);
+                case 'highlight':
+                case 'while':
+                    // A demo highlights what is on the page (2026-12-03): the same words check as expect visible. So does
+                    // a highlight, every pick of a highlight all, and the op a while runs alongside (v0.67.1).
+                    $op = $step->verb === 'while' ? (array) ($a['op']['args'] ?? []) : $a;
+                    $targets = is_array($op['target'] ?? null) ? [$op['target']] : array_values(array_filter(array_map(fn ($p) => $p['target'] ?? null, (array) ($op['targets'] ?? [])), 'is_array'));
+                    foreach ($targets as $target) {
+                        $problem ??= $this->expectation(['what' => 'visible', 'target' => $target], $page, $dumps);
                     }
                     break;
             }

@@ -89,6 +89,13 @@ goto /client/cases/{case}
         $bad = $this->audit($walk.'say "Pay now" on button "Pay now"');
         $this->assertSame(4, $bad[0]['line']);
         $this->assertStringContainsString('"Pay now" is not on /client/cases/{case}', $bad[0]['problem']);
+
+        // v0.67.1: a highlight, every pick of a highlight all, and the op of a while are held to the same check.
+        $this->assertSame([], $this->audit($walk.'highlight button "Book the first call" kind=breathe'));
+        $this->assertNotSame([], $this->audit($walk.'highlight button "Pay now"'));
+        $this->assertNotSame([], $this->audit($walk."highlight all\npick button \"Book the first call\"\npick button \"Pay now\"\nend highlight"), 'one missing pick is named');
+        $this->assertNotSame([], $this->audit($walk."while say \"Pay\" on button \"Pay now\"\nend while"));
+        $this->assertSame([], $this->audit($walk."while highlight button \"Book the first call\"\nend while"));
     }
 
     public function test_negated_words_need_not_be_in_the_code_and_a_negated_control_still_must(): void
