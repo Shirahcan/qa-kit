@@ -17,9 +17,9 @@
     },
     "click": {
       "kind": "action", "engine": "tab",
-      "form": "click [twice] <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"] [highlight-for=<seconds>s | no-highlight]",
+      "form": "click [twice | double] <role> \"<name>\" [in \"<words of a banner, card or section>\" | in <role> \"<name>\"] [highlight-for=<seconds>s | no-highlight]",
       "args": [{"name": "target", "type": "target"}],
-      "says": "Click what a person would click: a button, link, tab, menu item or option, found by its role and its visible or accessible name. click twice (v0.51.0) is the impatient person: two quick clicks with no wait between, then the page settles; pair it with expect request POST <path> -> 200 times=1 to prove a double press sends ONE request (one payment, one message)."
+      "says": "Click what a person would click: a button, link, tab, menu item or option, found by its role and its visible or accessible name. click twice (v0.51.0) is the impatient person: two quick clicks with no wait between, then the page settles; pair it with expect request POST <path> -> 200 times=1 to prove a double press sends ONE request (one payment, one message). click double (v0.69.0) is a real double-click, the one gesture a page listens for as a double-click (open words to edit where they sit, open an item): use it for that, and click twice for the impatient double press."
     },
     "type": {
       "kind": "action", "engine": "tab",

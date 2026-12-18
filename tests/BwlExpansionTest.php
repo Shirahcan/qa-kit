@@ -93,6 +93,10 @@ class BwlExpansionTest extends TestCase
     {
         $this->assertSame(['twice' => true, 'target' => ['button', 'Send code']], $this->args('click twice button "Send code"'));
         $this->assertSame(['target' => ['button', 'Send code']], $this->args('click button "Send code"'));
+        // v0.69.0 (owner 2026-12-18): a real double-click, never mixed with the impatient double press.
+        $this->assertSame(['double' => true, 'target' => ['text', 'You found a skilled worker']], $this->args('click double text "You found a skilled worker"'));
+        $this->assertStringContainsString('not both', $this->refused('click twice double button "Pay now"'));
+        $this->assertStringContainsString('not both', $this->refused('click double twice button "Pay now"'));
         $this->assertSame(['target' => ['textbox', 'Search'], 'value' => 'maria', 'slowly' => true], $this->args('type textbox "Search" = "maria" slowly'));
         $this->assertSame([], $this->args('back'));
         $this->assertSame(['n' => 3], $this->args('chaos'));
@@ -199,11 +203,11 @@ class BwlExpansionTest extends TestCase
         $spec = BwlSpec::text();
         foreach (['expect money', 'expect paid', 'expect contained', 'expect reachable', 'expect a11y', 'expect focus', 'expect count',
             'expect order', 'expect knowledge', 'expect page_healthy', 'expect first_person', 'expect quick', 'expect stable',
-            'click [twice]', '[slowly]', 'back', 'chaos', 'network slow', 'times=<N>', 'to=2026-12-24', 'in [<a>, <b>, ...]', 'amount "<label>"'] as $form) {
+            'click [twice | double]', 'click double', '[slowly]', 'back', 'chaos', 'network slow', 'times=<N>', 'to=2026-12-24', 'in [<a>, <b>, ...]', 'amount "<label>"'] as $form) {
             $this->assertStringContainsString($form, $spec, "the writer is taught {$form}");
         }
         $rubric = AuditRubric::walk();
-        foreach (['expect contained', 'expect page_healthy', 'chaos', 'expect money', 'expect paid', 'expect reachable', 'click twice'] as $form) {
+        foreach (['expect contained', 'expect page_healthy', 'chaos', 'expect money', 'expect paid', 'expect reachable', 'click twice', 'click double'] as $form) {
             $this->assertStringContainsString($form, $rubric, "the judge is taught {$form}");
         }
     }

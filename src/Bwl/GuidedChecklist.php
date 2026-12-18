@@ -349,6 +349,7 @@ class GuidedChecklist
             $verb === 'save' && isset($a['amount']) => self::note("Note the amount beside \u{201C}{$a['amount']}\u{201D}"),
             in_array($verb, self::QUIET, true) => null,
             $verb === 'click' && ! empty($a['twice']) => self::do(self::press($target).' twice, quickly', $target),
+            $verb === 'click' && ! empty($a['double']) => self::do("Double-click \u{201C}{$name}\u{201D}", $target),
             $verb === 'click' => self::do(self::press($target), $target),
             $verb === 'type' && ! empty($a['slowly']) => self::do("Type \u{201C}{$value}\u{201D} in \u{201C}{$name}\u{201D}, one key at a time", $target, $value),
             $verb === 'back' => self::do("Press the browser\u{2019}s Back button", null),

@@ -214,7 +214,9 @@ final class BwlParser
             // v0.51.0: `click twice` is the impatient person (two quick clicks); `type ... slowly` the key-by-key typist.
             // v0.59.0: `in "<words>"` / `in <role> "<name>"` clicks inside that container only (a case's Messages tab,
             // never the sidebar's Messages link that comes first on the page).
-            'click' => $this->bare($t, 'twice') + ['target' => $this->target($t, $form)] + $this->within($t, $form),
+            // v0.69.0 (owner 2026-12-18): `click double` is a real double-click (a dblclick a page listens for), never
+            // the impatient double press.
+            'click' => $this->clickHow($t, $form) + ['target' => $this->target($t, $form)] + $this->within($t, $form),
             'check', 'uncheck', 'sign' => ['target' => $this->target($t, $form)],
             'wait_for' => $this->waitFor($t, $form),
             'type' => ['target' => $this->target($t, $form), 'value' => $this->after($t, '=', 'the value', $form)] + $this->bare($t, 'slowly'),
@@ -313,6 +315,21 @@ final class BwlParser
         array_shift($t);
 
         return [$word => true];
+    }
+
+    /**
+     * `click twice` (two quick presses) or `click double` (a double-click), never both.
+     *
+     * @return array<string, true>
+     */
+    private function clickHow(array &$t, string $form): array
+    {
+        $how = $this->bare($t, 'twice') + $this->bare($t, 'double');
+        if (($t[0]['v'] ?? null) === 'twice' && ! ($t[0]['q'] ?? false) || isset($how['twice'], $how['double'])) {
+            throw new \InvalidArgumentException('click is either twice (two quick presses) or double (a double-click), not both. The form is: '.$form);
+        }
+
+        return $how;
     }
 
     /** The longest the network may be held per request (v0.51.0): thirty seconds. */
