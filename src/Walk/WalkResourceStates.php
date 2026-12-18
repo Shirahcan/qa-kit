@@ -13,6 +13,10 @@ namespace Shirahcan\QaKit\Walk;
  * states() is what Porter's writer and the audit gate read: name => one line saying what a person would see, IN the
  * order the thing moves through them. The FIRST is the one a make with no `state=` lands in; `server advance ... to=`
  * ({@see WalkResourceAdvancer}) moves forward along the same list.
+ *
+ * Some things carry their OWN stages (a case's journey steps, a person's onboarding stops): describe() then says so in
+ * `open_stages` (one sentence: what else `to=` / `state=` may name), the listed states are the ones every one has, and a
+ * name not listed is checked by the product when the walk runs.
  */
 interface WalkResourceStates extends WalkResource
 {

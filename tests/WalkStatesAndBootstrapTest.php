@@ -90,6 +90,65 @@ class WalkStatesAndBootstrapTest extends TestCase
         $this->assertStringContainsString('reason=<string>: why it was sent back', $text);
     }
 
+    public function test_a_separate_advancer_with_open_stages_serves_make_and_advance(): void
+    {
+        $maker = new class implements WalkResourceMaker
+        {
+            public function key(): string
+            {
+                return 'case';
+            }
+
+            public function describe(): array
+            {
+                return ['purpose' => 'A case.', 'when' => 'w', 'when_not' => 'n', 'options' => ['package' => ['type' => 'string', 'says' => 'the service']]];
+            }
+
+            public function make(WalkResourceRun $run, array $options): WalkResourceResult
+            {
+                return new WalkResourceResult('c1');
+            }
+        };
+        $advancer = new class implements WalkResourceAdvancer
+        {
+            public function key(): string
+            {
+                return 'case';
+            }
+
+            public function describe(): array
+            {
+                return ['purpose' => 'Moves a case.', 'when' => 'w', 'when_not' => 'n', 'options' => [], 'open_stages' => 'one of the case\'s own journey steps'];
+            }
+
+            public function states(): array
+            {
+                return ['review' => 'The consultant reviews.', 'end' => 'Every step done.'];
+            }
+
+            public function advanceOptions(): array
+            {
+                return ['flow' => ['type' => 'string', 'says' => 'journey or consultant']];
+            }
+
+            public function advance(WalkResourceRun $run, string $ref, string $to, array $options): WalkResourceResult
+            {
+                return new WalkResourceResult($ref);
+            }
+        };
+        $r = (new WalkResourceRegistry)->register($maker)->register($advancer);
+        $this->assertSame([], $r->validate('case', 'make', ['package' => 'x', 'state' => 'Sign agreement']), 'an open stage is checked at run time');
+        $this->assertSame([], $r->validate('case', 'advance', ['on' => '{case}', 'to' => 'pay', 'flow' => 'journey']));
+        $this->assertStringContainsString('takes no option package', implode(' ', $r->validate('case', 'advance', ['on' => '{case}', 'to' => 'end', 'package' => 'x'])));
+        $text = $r->text();
+        $this->assertStringContainsString('state=<stage> makes it already there', $text);
+        $this->assertStringContainsString('or one of the case\'s own journey steps', $text);
+        $this->assertStringContainsString('review: The consultant reviews.', $text);
+        // A resource nothing advances cannot be made at a stage.
+        $only = (new WalkResourceRegistry)->register($maker);
+        $this->assertStringContainsString('no named stages', implode(' ', $only->validate('case', 'make', ['state' => 'end'])));
+    }
+
     public function test_the_catalogue_finds_undeclared_and_doubled_models(): void
     {
         $c = (new EntityCatalogue)->declare(

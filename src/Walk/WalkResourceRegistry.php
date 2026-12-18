@@ -53,9 +53,31 @@ final class WalkResourceRegistry
      */
     public function states(string $key): array
     {
-        $r = $this->makers[$key] ?? $this->advancers[$key] ?? null;
+        return $this->staged($key)?->states() ?? [];
+    }
 
-        return $r instanceof WalkResourceStates ? $r->states() : [];
+    /**
+     * Whichever handler of this key declares its stages: the maker when it does, else the advancer (a resource may make
+     * in one class and advance in another).
+     */
+    public function staged(string $key): ?WalkResourceStates
+    {
+        foreach ([$this->makers[$key] ?? null, $this->advancers[$key] ?? null] as $r) {
+            if ($r instanceof WalkResourceStates) {
+                return $r;
+            }
+        }
+
+        return null;
+    }
+
+    /** The sentence saying what else a stage may name (a case's own steps), or null when the list is the whole set. */
+    public function openStages(string $key): ?string
+    {
+        $r = $this->staged($key);
+        $open = $r?->describe()['open_stages'] ?? null;
+
+        return is_string($open) && $open !== '' ? $open : null;
     }
 
     public function maker(string $key): ?WalkResourceMaker
@@ -121,14 +143,20 @@ final class WalkResourceRegistry
         // v0.72.0: the stage a make starts at (`state=`) or an advance goes to (`to=`), checked against the stages it
         // declares. A value read at run time ({wanted}) is checked then.
         $word = $kind === 'advance' ? 'to' : 'state';
-        $given = array_values(array_diff($given, [$word]));
+        if ($kind !== 'fetch') {
+            $given = array_values(array_diff($given, [$word]));
+        }
         $state = $params[$word] ?? null;
-        if ($resource instanceof WalkResourceStates) {
-            $states = $resource->states();
+        $staged = $this->staged($key);
+        if ($staged !== null && $kind !== 'fetch') {
+            $states = $staged->states();
+            $open = $this->openStages($key);
             if ($kind === 'advance' && ($state === null || $state === '')) {
-                $problems[] = "server advance what={$key} needs to= (one of: ".implode(', ', array_keys($states)).').';
-            } elseif (is_string($state) && $state !== '' && ! str_contains($state, '{') && ! isset($states[$state])) {
+                $problems[] = "server advance what={$key} needs to= (one of: ".implode(', ', array_keys($states)).($open !== null ? "; or {$open}" : '').').';
+            } elseif (is_string($state) && $state !== '' && $open === null && ! str_contains($state, '{') && ! isset($states[$state])) {
                 $problems[] = "\"{$state}\" is not a stage of {$key}. Its stages, in order: ".implode(', ', array_keys($states)).'.';
+            } elseif ($kind === 'make' && $state !== null && ! isset($this->advancers[$key])) {
+                $problems[] = "{$key} cannot be made at a stage yet: nothing can advance it.";
             }
         } elseif ($state !== null && $kind !== 'fetch') {
             $problems[] = "{$key} has no named stages, so {$word}= means nothing on it.";
@@ -171,11 +199,8 @@ final class WalkResourceRegistry
                     $out[] = '    (also takes the record\'s own fields)';
                 }
                 // v0.72.0: prefer a named state over hand-written calls when the walk only needs to START there.
-                if ($kind === 'make' && $r instanceof WalkResourceStates) {
-                    $out[] = '    state=<one of these> makes it already there, through the real flow (stages in order):';
-                    foreach ($r->states() as $state => $means) {
-                        $out[] = "      {$state}: {$means}";
-                    }
+                if ($kind === 'make' && isset($this->advancers[$key])) {
+                    $out[] = '    state=<stage> makes it already there, through the real flow (stages under server advance what='.$key.').';
                 }
             }
         }
@@ -184,11 +209,12 @@ final class WalkResourceRegistry
             foreach ($r->advanceOptions() as $name => $o) {
                 $out[] = "    {$name}=<{$o['type']}>".(($o['required'] ?? false) ? ' (required)' : '').": {$o['says']}";
             }
-            if (! isset($this->makers[$key])) {
-                $out[] = '    Its stages, in order:';
-                foreach ($r->states() as $state => $means) {
-                    $out[] = "      {$state}: {$means}";
-                }
+            $out[] = '    Its stages, in order:';
+            foreach ($this->states($key) as $state => $means) {
+                $out[] = "      {$state}: {$means}";
+            }
+            if (($open = $this->openStages($key)) !== null) {
+                $out[] = "      or {$open}";
             }
         }
 
