@@ -18,6 +18,7 @@ class ValidationDefinitionTest extends TestCase
             'title' => 'A consultant declares a filing made outside Portify from Prepare & download',
             'audience' => 'consultant',
             'built_by' => '3f6f1f594b',
+            'kind' => 'feature',
             'checks' => ['casework.submission#a-consultant-records-a-filing-made-outside-portify'],
         ], $change);
     }
@@ -30,6 +31,7 @@ class ValidationDefinitionTest extends TestCase
         $this->assertSame('3f6f1f594b', $v->builtBy);
         $this->assertSame(['behaviour:casework.submission#a-consultant-records-a-filing-made-outside-portify'], $v->checks);
         $this->assertNull($v->why);
+        $this->assertSame('feature', $v->kind);
     }
 
     public function test_checks_are_optional(): void
@@ -58,6 +60,8 @@ class ValidationDefinitionTest extends TestCase
             'no title' => [['title' => ' '], 'title is required'],
             'unknown audience' => [['audience' => 'robot'], 'audience must be'],
             'no built_by' => [['built_by' => ''], 'built_by is required'],
+            'no kind' => [['kind' => ''], 'kind must say what the change was'],
+            'unknown kind' => [['kind' => 'chore'], 'kind must say what the change was'],
         ];
     }
 

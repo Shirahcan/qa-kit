@@ -18,6 +18,18 @@ final class ValidationDefinition
     public const AUDIENCES = FlowDefinition::AUDIENCES;
 
     /**
+     * What the change it verifies WAS (Portify owner 2026-12-18: "grouped ... by what was worked on (fixes/gaps/
+     * features/etc)"), in the order the Validations tab lists them, each with the heading it is filed under.
+     */
+    public const KINDS = [
+        'fix' => 'Fixes',
+        'gap' => 'Gaps closed',
+        'feature' => 'New features',
+        'improvement' => 'Improvements',
+        'tooling' => 'Testing and tooling',
+    ];
+
+    /**
      * @param  list<string>  $checks  register checks this change touches (behaviour:feature#check), for promotion
      */
     private function __construct(
@@ -29,6 +41,7 @@ final class ValidationDefinition
         public readonly ?string $why,
         public readonly array $checks,
         public readonly string $file,
+        public readonly string $kind,
     ) {}
 
     /** @param  array<string, mixed>  $raw */
@@ -58,11 +71,16 @@ final class ValidationDefinition
         if ($builtBy === '') {
             $fail('built_by is required: the commit or plan phase this walk verifies');
         }
+        // Required: a validation with no kind would sit in no group, so the file is refused instead of filed nowhere.
+        $kind = (string) ($raw['kind'] ?? '');
+        if (! array_key_exists($kind, self::KINDS)) {
+            $fail('kind must say what the change was: '.implode(', ', array_keys(self::KINDS)));
+        }
         $why = isset($raw['why']) ? trim((string) $raw['why']) : null;
         $checks = array_values(array_unique(array_map([FlowDefinition::class, 'checkKey'],
             array_map('strval', (array) ($raw['checks'] ?? [])))));
 
-        return new self($key, $feature, $title, $audience, $builtBy, $why === '' ? null : $why, $checks, $file);
+        return new self($key, $feature, $title, $audience, $builtBy, $why === '' ? null : $why, $checks, $file, $kind);
     }
 
     /** The validation's register key: beside the tree, never inside it. */
