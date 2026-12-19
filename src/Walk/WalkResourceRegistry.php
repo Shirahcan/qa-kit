@@ -9,7 +9,13 @@ namespace Shirahcan\QaKit\Walk;
 final class WalkResourceRegistry
 {
     /** Words on a make / fetch / advance line that are the step's own, never a handler option. */
-    public const META = ['as', 'if_unset', 'operation', 'resource', 'what', 'on'];
+    public const META = ['as', 'if_unset', 'operation', 'resource'];
+
+    /**
+     * The advance line's own words, stripped ONLY there (v0.72.1). 0.72.0 put them in META, so every make lost its
+     * `on=`: `server make activity on={lp}` reached its operation without the page it was for and was refused.
+     */
+    public const ADVANCE_META = ['what', 'on', 'to'];
 
     /** @var array<string, WalkResourceMaker> */
     private array $makers = [];
@@ -137,7 +143,14 @@ final class WalkResourceRegistry
         $d = $resource->describe();
         $options = $resource instanceof WalkResourceAdvancer && $kind === 'advance'
             ? $resource->advanceOptions() : (array) ($d['options'] ?? []);
-        $given = array_diff_key($params, array_flip(self::META));
+        // A make that starts at a stage also takes the advancer's own options (a ticket's admin=, who moves it there).
+        if ($kind === 'make' && ($params['state'] ?? null) !== null && isset($this->advancers[$key])) {
+            foreach ($this->advancers[$key]->advanceOptions() as $name => $o) {
+                // The maker's own option of that name wins; the advancer's is checked when it moves the thing.
+                $options[$name] ??= ['required' => false] + $o;
+            }
+        }
+        $given = array_diff_key($params, array_flip($kind === 'advance' ? [...self::META, 'what', 'on'] : self::META));
         $given = array_unique(array_map(fn ($k) => explode('.', (string) $k)[0], array_keys($given)));
         $problems = [];
         // v0.72.0: the stage a make starts at (`state=`) or an advance goes to (`to=`), checked against the stages it

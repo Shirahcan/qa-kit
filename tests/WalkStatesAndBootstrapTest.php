@@ -90,6 +90,56 @@ class WalkStatesAndBootstrapTest extends TestCase
         $this->assertStringContainsString('reason=<string>: why it was sent back', $text);
     }
 
+    /**
+     * v0.72.1: 0.72.0 put `on` and `what` in META, so a MAKE lost its own on= (`server make activity on={lp}` reached
+     * its operation without the page and was refused on both boxes). They are stripped on the advance line only.
+     */
+    public function test_a_make_keeps_its_own_on_and_what_and_a_staged_make_takes_the_advancers_options(): void
+    {
+        $this->assertSame(['as', 'if_unset', 'operation', 'resource'], WalkResourceRegistry::META, 'on and what are a make\'s options');
+        $activity = new class implements WalkResourceMaker
+        {
+            public function key(): string
+            {
+                return 'activity';
+            }
+
+            public function describe(): array
+            {
+                return ['purpose' => 'Visits on a page.', 'when' => 'Numbers.', 'when_not' => 'Real visits.',
+                    'options' => ['on' => ['type' => 'string', 'required' => true, 'says' => 'the page'], 'what' => ['type' => 'string', 'says' => 'which']]];
+            }
+
+            public function make(WalkResourceRun $run, array $options): WalkResourceResult
+            {
+                return new WalkResourceResult('a1');
+            }
+        };
+        $r = $this->registry()->register($activity);
+        $this->assertSame([], $r->validate('activity', 'make', ['on' => '{lp}', 'what' => 'views']));
+        $this->assertStringContainsString('needs on=', implode(' ', $r->validate('activity', 'make', [])), 'on= is counted as given, not stripped');
+
+        // A make at a stage also takes what moves it there; the maker's own same-named option keeps its rule.
+        $this->assertSame([], $r->validate('document_request', 'make', ['case' => '{c}', 'state' => 'rejected', 'reason' => 'Blurry']));
+        $this->assertStringContainsString('takes no option reason', implode(' ', (new WalkResourceRegistry)->register(new class implements WalkResourceMaker
+        {
+            public function key(): string
+            {
+                return 'plain';
+            }
+
+            public function describe(): array
+            {
+                return ['purpose' => 'p', 'when' => 'w', 'when_not' => 'n', 'options' => []];
+            }
+
+            public function make(WalkResourceRun $run, array $options): WalkResourceResult
+            {
+                return new WalkResourceResult('p1');
+            }
+        })->validate('plain', 'make', ['reason' => 'x'])), 'an unknown option is still refused without a stage');
+    }
+
     public function test_a_separate_advancer_with_open_stages_serves_make_and_advance(): void
     {
         $maker = new class implements WalkResourceMaker
