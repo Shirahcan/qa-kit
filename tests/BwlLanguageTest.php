@@ -359,7 +359,7 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $what => $d) {
             $this->assertStringStartsWith("expect {$what}", $d['form']);
         }
-        $this->assertSame(['make', 'advance', 'fetch', 'pay', 'upload', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'availability', 'tab_zone', 'call_event', 'call_now', 'reply'], array_keys(Bwl::serverOps()));
+        $this->assertSame(['make', 'advance', 'setup', 'fetch', 'pay', 'upload', 'run', 'shift_dates', 'clock', 'simulate', 'phone', 'test_calendar', 'busy', 'calendar_access', 'availability', 'tab_zone', 'call_event', 'call_now', 'reply'], array_keys(Bwl::serverOps()));
         $this->assertInstanceOf(BwlParser::class, new BwlParser);
     }
 

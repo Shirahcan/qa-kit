@@ -23,13 +23,54 @@ final class BwlParser
                 continue;
             }
             try {
-                $steps[] = $this->step($line, $text);
+                array_push($steps, ...$this->expanded($line, $text, []));
             } catch (\InvalidArgumentException $e) {
                 $problems[] = new BwlProblem($line, $e->getMessage());
             }
         }
 
         return new BwlScript($this->foldHighlightBlocks($steps, $problems), $problems);
+    }
+
+    /**
+     * One line's steps: itself, or a `server setup <preset> [param=value]` replaced by the preset's steps
+     * ({@see BwlSetups}), each carrying the setup line. A preset may use another, at most BwlSetups::DEPTH deep.
+     *
+     * @param  list<string>  $within  the presets this line is already inside
+     * @return list<BwlStep>
+     */
+    private function expanded(int $line, string $text, array $within): array
+    {
+        if (preg_match('/^server\s+setup(?:\s+(.*))?$/', $text, $m) !== 1) {
+            return [$this->step($line, $text)];
+        }
+        $form = 'server setup <area/name> [param=value ...]';
+        $t = $this->tokens(trim($m[1] ?? ''));
+        $name = $this->word($t, 'the preset to set up', $form);
+        $given = [];
+        foreach ($this->params($t, $form) as $key => $value) {
+            $given[(string) $key] = (string) $value;
+        }
+        if (in_array($name, $within, true)) {
+            throw new \InvalidArgumentException("The preset {$name} sets itself up (".implode(' -> ', [...$within, $name]).').');
+        }
+        if (count($within) >= BwlSetups::DEPTH) {
+            throw new \InvalidArgumentException('Presets nest at most '.BwlSetups::DEPTH.' deep ('.implode(' -> ', [...$within, $name]).').');
+        }
+        $preset = BwlSetups::text($name);
+        if ($preset === null) {
+            throw new \InvalidArgumentException("There is no preset {$name}.");
+        }
+        $steps = [];
+        foreach (BwlSetups::lines($name, $preset, $given) as $presetLine) {
+            try {
+                array_push($steps, ...$this->expanded($line, $presetLine, [...$within, $name]));
+            } catch (\InvalidArgumentException $e) {
+                throw new \InvalidArgumentException("In the preset {$name}, \"{$presetLine}\": ".$e->getMessage(), 0, $e);
+            }
+        }
+
+        return $steps;
     }
 
     /**
