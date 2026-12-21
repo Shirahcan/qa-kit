@@ -748,7 +748,7 @@ final class BwlParser
             return ['delay_ms' => $ms, 'because' => $this->quoted($t, 'the reason', $form)];
         }
         if (strtolower((string) ($t[0]['v'] ?? '')) !== 'event' || ($t[0]['q'] ?? false)) {
-            return ['target' => $this->target($t, $form)];
+            return ['target' => $this->target($t, $form)] + $this->waitWithin($t, $form);
         }
         array_shift($t);
         $args = ['event' => $this->quoted($t, 'the event name', $form)];
@@ -757,7 +757,33 @@ final class BwlParser
             $args['channel'] = $this->quoted($t, 'the channel', $form);
         }
 
-        return $args;
+        return $args + $this->waitWithin($t, $form);
+    }
+
+    /**
+     * A trailing `within=<N>s|<N>m` (v0.75.0, owner 2026-12-21: "wait_for task ..."): how long THIS wait may take
+     * before it fails, for what a queued job brings (a draft an AI job writes, an export a worker builds). Any
+     * service's job, because the walk waits for what the page shows, never for the job itself. At most 10 minutes;
+     * without it the wait is the ordinary settle bound.
+     *
+     * @return array{within_ms?: int}
+     */
+    private function waitWithin(array &$t, string $form): array
+    {
+        $tok = $t[0] ?? null;
+        if ($tok === null || $tok['q'] || ! str_starts_with(strtolower((string) $tok['v']), 'within=')) {
+            return [];
+        }
+        array_shift($t);
+        if (preg_match('/^within=(\d+)(s|m)$/i', (string) $tok['v'], $m) !== 1) {
+            throw new \InvalidArgumentException("\"{$tok['v']}\" is not a length: write seconds or minutes, like within=90s or within=2m. The form is: {$form}");
+        }
+        $ms = (int) $m[1] * (strtolower($m[2]) === 'm' ? 60_000 : 1_000);
+        if ($ms < 1_000 || $ms > self::DELAY_MAX_MS) {
+            throw new \InvalidArgumentException('within= is 1 second to 10 minutes. The form is: '.$form);
+        }
+
+        return ['within_ms' => $ms];
     }
 
     private function targetAfter(array &$t, string $keyword, string $form): array

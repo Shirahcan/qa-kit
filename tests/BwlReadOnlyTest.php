@@ -75,6 +75,25 @@ BWL);
         $this->assertStringContainsString('Missing how long', $p->parse('wait_for delay "30s" because "x"')->problems[0]->message);
     }
 
+    /** v0.75.0 (owner 2026-12-21): a wait for what a queued job brings carries its own bound. */
+    public function test_a_wait_can_carry_its_own_bound(): void
+    {
+        $s = (new BwlParser)->parse(<<<'BWL'
+wait_for button "Write it again" within=2m
+wait_for event "draft.ready" on "private-post.{post}" within=90s
+wait_for text "Done"
+BWL);
+
+        $this->assertSame([], $s->problems);
+        $this->assertSame(['target' => ['button', 'Write it again'], 'within_ms' => 120_000], $s->steps[0]->args);
+        $this->assertSame(['event' => 'draft.ready', 'channel' => 'private-post.{post}', 'within_ms' => 90_000], $s->steps[1]->args);
+        $this->assertSame(['target' => ['text', 'Done']], $s->steps[2]->args);
+
+        $p = new BwlParser;
+        $this->assertStringContainsString('1 second to 10 minutes', $p->parse('wait_for text "x" within=11m')->problems[0]->message);
+        $this->assertStringContainsString('is not a length', $p->parse('wait_for text "x" within=soon')->problems[0]->message);
+    }
+
     public function test_only_a_click_can_be_watched(): void
     {
         $s = (new BwlParser)->parse('watch type textbox "Name" = "x"');

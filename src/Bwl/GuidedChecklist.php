@@ -374,7 +374,9 @@ class GuidedChecklist
             $verb === 'ask' => self::do("Open Porter and ask: \u{201C}".($a['question'] ?? '')."\u{201D}", null),
             $verb === 'wait_for' => isset($a['delay_ms'])
                 ? self::note('Wait about '.max(1, (int) round(((int) $a['delay_ms']) / 1000)).' seconds ('.($a['because'] ?? '').')')
-                : ($target !== null ? self::see("\u{201C}{$name}\u{201D} appears", $target) : self::note('Wait for the page to update')),
+                : ($target !== null
+                    ? self::see("\u{201C}{$name}\u{201D} appears".(isset($a['within_ms']) ? ' (it can take up to '.self::howLong((int) $a['within_ms']).')' : ''), $target)
+                    : self::note('Wait for the page to update')),
             $verb === 'expect' => self::expect($a),
             // The automated walk calls the server here; the tester does the same thing from the page, named by its action.
             $verb === 'call' => self::do(self::action((string) ($a['path'] ?? '')), null),
@@ -520,5 +522,13 @@ class GuidedChecklist
     private static function note(string $text): array
     {
         return ['kind' => 'note', 'text' => $text];
+    }
+
+    /** A wait's bound in words: "90 seconds", "2 minutes". */
+    private static function howLong(int $ms): string
+    {
+        $s = max(1, (int) round($ms / 1000));
+
+        return $s % 60 === 0 ? ($s / 60).' minute'.($s === 60 ? '' : 's') : $s.' seconds';
     }
 }
