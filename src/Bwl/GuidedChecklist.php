@@ -135,6 +135,21 @@ class GuidedChecklist
                 continue;
             }
             /*
+             * A BLOCK'S CLOSE IS NOT THE SERVER'S TO RUN (2026-12-21, two testers on onboarding.firm: "That could not go
+             * through yet: the walk's server steps here cannot be read: end if with no if before it"). `end` is a server
+             * verb in verbs.json, so `end if` fell into forTheServer() and became a lone "The platform does this" item
+             * whose script was just `end if`. The tester's card already reads the branches as words; the close is
+             * nothing to do. Only `end silently` stays, because it closes a server-side person switch.
+             */
+            if ($verb === 'end' && ($step['args']['what'] ?? null) !== 'silently') {
+                if (($current['kind'] ?? null) === 'server') {
+                    $items[] = $current;
+                    $current = ['person' => $current['person'], 'path' => $current['path'], 'lines' => [], 'scene' => $scene];
+                }
+
+                continue;
+            }
+            /*
              * A REQUEST THE WALK SENDS IS THE SERVER'S TO SEND (owner 2026-12-17: "Server steps are supposed to auto-run
              * on manual walks"). A `call` is an API request with no page behind it (a guest accepting an invitation, an
              * upload by route), so a tester shown "Do 'accept' on this page" is stuck. It runs in a server item, as the

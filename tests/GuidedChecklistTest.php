@@ -238,6 +238,34 @@ BWL);
         $this->assertStringContainsString('Is this passport readable?', $out['items'][1]['lines'][0]['text']);
     }
 
+    public function test_end_if_is_never_a_server_item(): void
+    {
+        $script = (new BwlParser)->parse(<<<'BWL'
+as {owner}
+goto /consultant/settings/profile
+if visible button "more settings sections"
+  click button "more settings sections"
+  click menuitem "Team"
+else
+  click link "Team"
+end if
+wait_for text "Members"
+server fetch firm owner_uid={owner_uid} as=firm
+click button "Invite member"
+BWL);
+        $this->assertTrue($script->ok(), json_encode($script->toArray()['problems']));
+        $items = GuidedChecklist::build($script->toArray()['steps'], 1)['items'];
+
+        foreach ($items as $item) {
+            foreach ($item['raws'] ?? [] as $raw) {
+                $this->assertStringNotContainsString('end if', $raw, 'the close of a block is not sent to the server');
+            }
+        }
+        $servers = array_values(array_filter($items, fn ($i) => ($i['kind'] ?? null) === 'server'));
+        $this->assertCount(1, $servers, 'only the fetch is the server\'s');
+        $this->assertSame(['server fetch firm owner_uid={owner_uid} as=firm'], array_values(array_filter($servers[0]['raws'], fn ($r) => ! str_starts_with($r, 'as '))));
+    }
+
     public function test_file_label_reads_as_words(): void
     {
         $this->assertSame('test bank statement', GuidedChecklist::fileLabel('test:bank-statement'));
