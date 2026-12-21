@@ -534,7 +534,10 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         foreach (Bwl::expectations() as $e) {
             $this->assertStringContainsString($e['form'], $spec);
         }
-        $this->assertStringContainsString('pay with server pay', $spec);
+        $this->assertStringContainsString('never type card numbers', $spec);
+        // v0.75.0 (owner 2026-12-21): advancing past a payment step pays it; server pay is for HOW it is paid.
+        $this->assertStringContainsString('never advance to the payment, server pay, then advance again', $spec);
+        $this->assertStringContainsString('wait_for ... within=', $spec);
     }
 
     public function test_a_server_walk_calls_routes_as_the_person(): void

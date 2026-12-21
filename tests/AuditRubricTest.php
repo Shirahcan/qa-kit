@@ -17,6 +17,8 @@ class AuditRubricTest extends TestCase
         foreach ([
             'A line is supported ONLY with a citation quoted from EVIDENCE',
             '`wait_for delay` is supported only when',
+            'A `within=` on a `wait_for` is supported only when',
+            'advancing past the step pays it',
             '`expect not console_errors` claims nothing about the code',
             'an admin holds every permission',
             'a SERVER walk reads no page',

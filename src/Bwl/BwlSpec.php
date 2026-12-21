@@ -50,7 +50,9 @@ final class BwlSpec
         $out[] = '';
         $out[] = 'Rules: start from the check\'s start state (make it with server make, or read the names you are given), act as each person with as, '
             .'and end every expectation of the check with an expect line. Never use CSS, XPath or ids from the page source. Never upload anything but a test document: a file the walk made with server make file ... as=x (then = {x} or field={x}) whenever what the document SAYS matters, a test: specimen otherwise. '
-            .'Payment pages leave the product: pay with server pay, never by typing card numbers.';
+            .'Payment pages leave the product: never type card numbers. Moving something with steps to a later step (server advance, or server make ... state=) already does every step before it as its real person, a payment step included: never advance to the payment, server pay, then advance again. '
+            .'Use server pay only when HOW it is paid matters to the check (instalments, a coupon, a declining card), when the payment is not a journey step (a verdict, a subscription, a top-up, a balance), or when the walk advanced with the payment deliberately left unpaid. '
+            .'Something a queued job brings to the page (a draft, an export) is waited for with wait_for ... within=, never a delay.';
 
         return implode("\n", $out);
     }
