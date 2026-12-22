@@ -20,6 +20,23 @@ class UnitTreeWriter
     /** @var list<string> every unit whose coverage this write marked stale (v0.55.2) */
     private array $staled = [];
 
+    /** @var (\Closure(QaUnit): void)|null */
+    private ?\Closure $dress = null;
+
+    /**
+     * What the product adds to a unit after its code is read (plain words, who it is for, a reason to leave it out of the
+     * count), applied to the row BEFORE it is saved. Added afterwards instead, each run would overwrite every such row
+     * with the code's bare words and write the product's back: two writes a unit for no change (v0.75.2).
+     *
+     * @param  (\Closure(QaUnit): void)|null  $dress  changes the row it is given; it never saves it
+     */
+    public function dressWith(?\Closure $dress): static
+    {
+        $this->dress = $dress;
+
+        return $this;
+    }
+
     public function write(UnitExtractor ...$extractors): WriteReport
     {
         $report = new WriteReport;
@@ -60,7 +77,11 @@ class UnitTreeWriter
                     'spec' => $u->spec, 'builds_on' => $u->buildsOn === [] ? null : $u->buildsOn,
                 ];
                 if ($row === null) {
-                    QaUnit::create($attrs + ['key' => $key]);
+                    $row = new QaUnit($attrs + ['key' => $key]);
+                    if ($this->dress !== null) {
+                        ($this->dress)($row);
+                    }
+                    $row->save();
                     $report->count($source, 'added');
 
                     continue;
@@ -75,7 +96,20 @@ class UnitTreeWriter
                 foreach ((array) $row->edited_fields as $field) {
                     unset($attrs[$field]);
                 }
-                $row->fill($attrs + ['retired_at' => null])->save();
+                // The mapper's place stays until the mapper moves it: a unit whose code names no parent is filed by the rules.
+                if ($u->level === QaUnit::LEVEL_UNIT && $u->parentKey === null) {
+                    unset($attrs['parent_key']);
+                }
+                // The same fingerprint IS the same detail and spec. MySQL hands JSON back with its keys in another order,
+                // which reads as a change and rewrites every row.
+                if ($row->fingerprint === $fingerprint) {
+                    unset($attrs['detail'], $attrs['spec']);
+                }
+                $row->fill($attrs + ['retired_at' => null]);
+                if ($this->dress !== null) {
+                    ($this->dress)($row);
+                }
+                $row->save();
                 if ($changed) {
                     $this->markStale($key);
                 }

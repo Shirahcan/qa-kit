@@ -33,6 +33,9 @@ class AreaMapper
 
         DB::transaction(function () use ($rules, &$mapped, &$unsorted) {
             QaUnit::query()->live()->where('level', QaUnit::LEVEL_UNIT)->orderBy('key')->chunk(500, function ($units) use ($rules, &$mapped, &$unsorted) {
+                // Where each unit's atomics sit now, so a unit already in its place costs no write (v0.75.2).
+                $below = QaUnit::query()->whereIn('parent_key', $units->pluck('key'))->distinct()
+                    ->get(['parent_key', 'suite_key', 'feature_key'])->groupBy('parent_key');
                 foreach ($units as $unit) {
                     if ($unit->edited('parent_key') && $this->placeUnderAdminChoice($unit)) {
                         $mapped++;
@@ -51,8 +54,12 @@ class AreaMapper
                         $this->node($suite, QaUnit::LEVEL_SUITE, null, $suiteTitle, $suite, null);
                         $this->node($feature, QaUnit::LEVEL_FEATURE, $suite, $featureTitle, $suite, $feature);
                     }
-                    QaUnit::query()->where('key', $unit->key)->orWhere('parent_key', $unit->key)
-                        ->update(['suite_key' => $suite, 'feature_key' => $feature]);
+                    $settled = collect([$unit])->concat($below->get($unit->key, []))
+                        ->every(fn (QaUnit $u) => $u->suite_key === $suite && $u->feature_key === $feature);
+                    if (! $settled) {
+                        QaUnit::query()->where('key', $unit->key)->orWhere('parent_key', $unit->key)
+                            ->update(['suite_key' => $suite, 'feature_key' => $feature]);
+                    }
                     if ($unit->parent_key !== $feature) {
                         QaUnit::query()->where('key', $unit->key)->update(['parent_key' => $feature]);
                     }

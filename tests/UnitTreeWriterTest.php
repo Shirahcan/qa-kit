@@ -90,6 +90,50 @@ class UnitTreeWriterTest extends RegisterTestCase
         $this->assertSame(1, $back->total('restored'));
     }
 
+    /** v0.75.2: Portify's deploy waits for this write, and 17,000 unchanged units were rewritten on every one. */
+    public function test_reading_the_same_code_again_writes_nothing_and_keeps_the_mapped_place_and_the_products_words(): void
+    {
+        $units = [
+            ExtractedUnit::unit('route:POST x', 'route', 'Post x', ['uri' => 'x', 'method' => 'POST']),
+            ExtractedUnit::atomic('route:POST x', 'field:email', 'field', 'email', ['rules' => 'required']),
+        ];
+        $writer = (new UnitTreeWriter)->dressWith(function (QaUnit $row) {
+            if ($row->level === QaUnit::LEVEL_UNIT) {
+                $row->title = 'Plain: '.$row->title;
+            }
+        });
+        $writer->write($this->source($units));
+        app(\Shirahcan\QaKit\Extract\AreaMapper::class)->map();
+        // As MySQL hands it back: the same detail with its keys in another order.
+        QaUnit::query()->where('key', 'route:POST x')->update(['detail' => json_encode(['method' => 'POST', 'uri' => 'x'])]);
+        $place = QaUnit::query()->where('key', 'route:POST x')->value('parent_key');
+
+        $writes = [];
+        \Illuminate\Support\Facades\DB::listen(function ($q) use (&$writes) {
+            if (! str_starts_with($q->sql, 'select')) {
+                $writes[] = $q->sql;
+            }
+        });
+        $this->assertSame(2, $writer->write($this->source($units))->total('unchanged'));
+        $this->assertSame([], $writes, 'unchanged code writes nothing');
+        app(\Shirahcan\QaKit\Extract\AreaMapper::class)->map();
+        $this->assertSame([], array_values(array_filter($writes, fn ($sql) => ! str_contains($sql, 'retired_at'))), 'a unit in its place is not filed again');
+
+        $row = QaUnit::query()->where('key', 'route:POST x')->first();
+        $this->assertSame('feature:unsorted.fake', $place);
+        $this->assertSame([$place, 'Plain: Post x'], [$row->parent_key, $row->title]);
+    }
+
+    public function test_an_atomic_added_under_a_settled_unit_is_filed_with_it(): void
+    {
+        $writer = new UnitTreeWriter;
+        $writer->write($this->source(array_slice($this->units(), 0, 2)));
+        app(\Shirahcan\QaKit\Extract\AreaMapper::class)->map();
+        $writer->write($this->source($this->units()));
+        app(\Shirahcan\QaKit\Extract\AreaMapper::class)->map();
+        $this->assertSame('feature:unsorted.fake', QaUnit::query()->where('key', 'route:POST x#refuse:422')->value('feature_key'));
+    }
+
     public function test_an_extractor_that_fails_part_way_retires_nothing(): void
     {
         $writer = new UnitTreeWriter;
