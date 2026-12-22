@@ -230,6 +230,10 @@ final class BwlParser
             $last = (string) end($t)['v'];
             if ($last === 'no-highlight') {
                 $quiet['no_highlight'] = true;
+            } elseif ($last === 'no-wait') {
+                // v0.76.0: the next step starts while the page is still taking this one (an upload's Cancel button is
+                // only there while the file is on its way; the settle after the upload waited until it was gone).
+                $quiet['no_wait'] = true;
             } elseif (preg_match('/^highlight-for=(\d+(?:\.\d+)?)(s|ms)?$/i', $last, $d) === 1) {
                 $ms = (int) round(strtolower($d[2] ?? 's') === 'ms' ? (float) $d[1] : (float) $d[1] * 1000);
                 if ($ms < 200 || $ms > 10_000) {

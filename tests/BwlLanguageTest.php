@@ -426,6 +426,18 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertFalse($bad('click button "Pay" highlight-for=1s no-highlight'), 'opposite things');
     }
 
+    public function test_no_wait_lets_the_next_step_start_while_an_action_is_still_under_way(): void
+    {
+        $steps = (new BwlParser)->parse("upload button \"Attach file\" = test:passport no-wait\nclick button \"Send\" in \"Letter\" no-wait no-highlight\nclick button \"no-wait\"")->steps;
+        $this->assertTrue($steps[0]->args['no_wait']);
+        $this->assertSame(['button', 'Attach file'], $steps[0]->args['target']);
+        $this->assertTrue($steps[1]->args['no_wait']);
+        $this->assertTrue($steps[1]->args['no_highlight']);
+        $this->assertSame('Letter', $steps[1]->args['within']);
+        $this->assertArrayNotHasKey('no_wait', $steps[2]->args, 'a button of that name is a name');
+        $this->assertFalse((new BwlAnalyzer)->check('goto /x no-wait')->ok(), 'only actions take no-wait');
+    }
+
     public function test_while_runs_say_or_highlight_alongside_the_steps_up_to_end_while(): void
     {
         $walk = "goto /cases\nwhile say \"The consultant opens the case\" detail \"Watch the tabs.\"\nclick link \"Case 1\"\nclick tab \"Documents\"\nend while\nwhile highlight region \"Totals\" kind=breathe\nexpect text \"Total\"\nend while";

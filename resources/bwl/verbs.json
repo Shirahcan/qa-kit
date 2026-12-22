@@ -65,9 +65,9 @@
     },
     "upload": {
       "kind": "action", "engine": "tab",
-      "form": "upload <role> \"<name>\" = <document>",
+      "form": "upload <role> \"<name>\" = <document> [no-wait]",
       "args": [{"name": "target", "type": "target"}, {"name": "document", "type": "document"}],
-      "says": "Give a file input a TEST document, never a real person's file. Prefer a file the walk made (v0.53.0): server make file kind=passport user={client} as=pp, then upload button \"Attach file\" = {pp}; it carries the props the check needs (another name, expired) and the tester's card offers the SAME file. test:passport, test:bank-statement ... is a plain specimen for a check that does not care what the document says."
+      "says": "Give a file input a TEST document, never a real person's file. A step waits until the page has taken it, so what shows only WHILE a file is sending (its Cancel button) is gone by the next step: end the step with no-wait (v0.76.0, any action takes it: click, type, choose, check, uncheck, upload, drag, sign) and the next step starts at once. Pair it with network slow, and use it only to act on something still under way, never to save time. Prefer a file the walk made (v0.53.0): server make file kind=passport user={client} as=pp, then upload button \"Attach file\" = {pp}; it carries the props the check needs (another name, expired) and the tester's card offers the SAME file. test:passport, test:bank-statement ... is a plain specimen for a check that does not care what the document says."
     },
     "drag": {
       "kind": "action", "engine": "tab",
