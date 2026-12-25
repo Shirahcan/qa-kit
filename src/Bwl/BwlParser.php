@@ -226,9 +226,16 @@ final class BwlParser
         // v0.66.0: every action rings its target for a moment before it acts; `no-highlight` at the end turns that off.
         // v0.68.0 (owner 2026-12-18): `highlight-for=<n>s` sets how long the ring shows first (700 ms by default).
         $quiet = [];
-        while (in_array($verb, self::HIGHLIGHTED, true) && $t !== [] && ! end($t)['q']) {
+        $acts = in_array($verb, self::HIGHLIGHTED, true);
+        while (($acts || in_array($verb, self::KEEPS_WAIT, true)) && $t !== [] && ! end($t)['q']) {
             $last = (string) end($t)['v'];
-            if ($last === 'no-highlight') {
+            if ($last === 'keep-wait') {
+                // v0.78.0 (owner 2026-12-25): a demo video made with loading left out still shows this step's wait,
+                // because the wait IS what the viewer should see (Porter writing an answer).
+                $quiet['keep_wait'] = true;
+            } elseif (! $acts) {
+                break;
+            } elseif ($last === 'no-highlight') {
                 $quiet['no_highlight'] = true;
             } elseif ($last === 'no-wait') {
                 // v0.76.0: the next step starts while the page is still taking this one (an upload's Cancel button is
@@ -467,6 +474,9 @@ final class BwlParser
 
     /** The ops a `while` may run alongside its steps (they never change the page). */
     public const WHILE_OPS = ['say', 'highlight'];
+
+    /** The steps besides the actions that may end with `keep-wait` (v0.78.0): they wait for the page too. */
+    public const KEEPS_WAIT = ['goto', 'wait_for'];
 
     /** The actions that ring their target for a moment before acting (v0.66.0), unless `no-highlight`. */
     public const HIGHLIGHTED = ['click', 'type', 'choose', 'check', 'uncheck', 'upload', 'drag', 'sign'];

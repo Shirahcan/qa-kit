@@ -438,6 +438,17 @@ call POST /api/v1/public/tracker-sponsor/{token}/cancel", []);
         $this->assertFalse((new BwlAnalyzer)->check('goto /x no-wait')->ok(), 'only actions take no-wait');
     }
 
+    public function test_keep_wait_marks_a_wait_a_demo_video_must_still_show(): void
+    {
+        $steps = (new BwlParser)->parse("click button \"Ask Porter\" keep-wait\ngoto /dashboard keep-wait\nwait_for text \"Here is what I found\" within=60s keep-wait\nclick button \"keep-wait\"")->steps;
+        $this->assertTrue($steps[0]->args['keep_wait']);
+        $this->assertSame('/dashboard', $steps[1]->args['path']);
+        $this->assertTrue($steps[1]->args['keep_wait']);
+        $this->assertTrue($steps[2]->args['keep_wait']);
+        $this->assertArrayNotHasKey('keep_wait', $steps[3]->args, 'a button of that name is a name');
+        $this->assertFalse((new BwlAnalyzer)->check('expect page_healthy keep-wait')->ok(), 'only steps that wait for the page take keep-wait');
+    }
+
     public function test_while_runs_say_or_highlight_alongside_the_steps_up_to_end_while(): void
     {
         $walk = "goto /cases\nwhile say \"The consultant opens the case\" detail \"Watch the tabs.\"\nclick link \"Case 1\"\nclick tab \"Documents\"\nend while\nwhile highlight region \"Totals\" kind=breathe\nexpect text \"Total\"\nend while";
